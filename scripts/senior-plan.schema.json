@@ -1,8 +1,10 @@
 {
   "type": "object",
   "additionalProperties": false,
-  "required": ["summary", "shared_contract", "frontend", "backend", "database"],
+  "required": ["governance_docs_read", "skills_consulted", "summary", "shared_contract", "frontend", "backend", "database"],
   "properties": {
+    "governance_docs_read": { "type": "array", "items": { "type": "string" } },
+    "skills_consulted": { "type": "array", "items": { "type": "string" } },
     "summary": { "type": "string" },
     "shared_contract": { "type": "string" },
     "frontend": { "$ref": "#/$defs/assignment" },
