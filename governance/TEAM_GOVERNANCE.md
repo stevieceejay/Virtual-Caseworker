@@ -6,8 +6,9 @@
 
 1. The product owner's latest PRD defines scope, the locked demo floor, and acceptance conditions.
 2. The Research and Decision Log distinguishes approved rules, proposals, and participant research. Its T01-T22 cases are specifications, not passed tests.
-3. The Day 4 document spike and Day 5 floor test list provide fictional examples and expected answers.
-4. The senior engineer's run brief assigns a bounded task and an interface contract to each specialist.
+3. The first-version Development Guide specification fixes the approved categories, starter topics, and general platform links.
+4. The Day 4 document spike and Day 5 floor test list provide fictional examples and expected answers.
+5. The senior engineer's run brief assigns a bounded task and an interface contract to each specialist.
 
 Read all four before implementation. If they disagree, stop the affected work and report the conflict. Preserve the approved rule that recorded program requirements come from uploaded documents, unclear text stays unclear, and participants review extractions before they affect a plan. Neither an AI extraction nor a legible document proves official acceptance of a program.
 
