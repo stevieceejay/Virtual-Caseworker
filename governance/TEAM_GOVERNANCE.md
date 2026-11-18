@@ -1,6 +1,6 @@
 # Virtual Caseworker team governance
 
-**Purpose:** Rules for a senior engineer coordinating separate frontend, backend, and database analysis work on the approved capstone floor.
+**Purpose:** Rules for a senior engineer coordinating separate frontend, backend, database analysis, and independent QA work on the approved capstone floor and first-version PRD scope.
 
 ## Documents that control the work
 
@@ -18,9 +18,10 @@ Read all four before implementation. If they disagree, stop the affected work an
 | Frontend developer | `frontend/`, `public/` | Screens and interactions, accessibility checks, assumptions about API responses. |
 | Backend developer | `server.ts`, `api/`, `server/` | Routes and validation, access boundaries, save/error behavior, API contract changes. |
 | Database analyst | `prisma/`, `db/` | Proposed schema and migrations, data provenance, retention and access risks. Do not run a migration against a real database. |
-| Senior engineer | Assigns tasks and reviews all branches; the launcher gives the senior read-only review access. | Coverage against the floor, conflicts, evidence of checks, governance issues, and an integration order. |
+| Independent QA agent | Reviews each specialist worktree before merge and the combined app after merge. It does not change product code. | Tests actually run, pass/fail evidence, governance deviations, missing PRD coverage, and instructions for fixes. |
+| Senior engineer | Assigns tasks, integrates QA-cleared branches in a separate worktree, fixes shared interfaces there, and reviews the final evidence. | Coverage against the PRD, conflicts, evidence of checks, governance issues, and the integration decision. |
 
-Shared files such as `package.json`, `AGENTS.md`, and this governance file are reserved for senior integration after review. A specialist may recommend a change to a shared file in their report.
+Shared application files such as `package.json` are reserved for senior integration after specialist and QA review. `AGENTS.md` and this governance file are protected from all generated code changes during a run. A specialist may recommend a shared-file change in their report.
 
 ## Skills and external documentation
 
@@ -31,5 +32,7 @@ Use task-relevant installed skills. Read the skill instructions before acting on
 - Use fictional names, notices, and accounts for demos and tests. Jenny's account is research context, not test data.
 - Keep account isolation, source links, explicit participant confirmation, truthful save status, and plan versioning visible in design and review.
 - Never put credentials or participant data in commits, logs, reports, or prompts. Keep `.env*` local and ignored.
-- Specialists do not deploy, push, merge, change Vercel settings, connect a live database, or send messages to external people.
-- The launcher leaves each worktree in place for inspection. A passing script guard means only that changed paths stayed within the declared role boundary; the senior still reviews behavior and tests.
+- Specialists do not deploy, push, merge, change Vercel settings, connect a live database, or send messages to external people. The senior integrates only QA-cleared work in a separate branch; the launcher never merges into `main` or deploys.
+- Before merge, QA checks each section's behavior and governance report. After merge, QA checks the complete integrated app against every **in-scope first-version PRD requirement**. Later-roadmap features are not silently treated as current requirements.
+- A section is not “done” because its specialist wrote code or a report. It is done only when its relevant checks pass in the integrated app and whole-app PRD checks pass. Missing tests or unverified claims count as incomplete.
+- The launcher leaves each worktree in place for inspection. A passing script guard means only that changed paths stayed within the declared role boundary; independent QA and the senior still review behavior and evidence.

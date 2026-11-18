@@ -10,13 +10,22 @@ The product owner chose Node.js, Clerk, Neon, Prisma, and Vercel. This starter c
 
 ## Run the development team
 
-The [team launcher](scripts/Run-Dev-Team.ps1) runs five Codex sessions: a senior engineer assigns work, three specialists work in separate Git worktrees, and the senior reviews their reports and code. It does **not** merge, push, deploy, or run a live database migration. Every run leaves reports and worktrees in a timestamped `team-runs` folder next to this project.
+The [team launcher](scripts/Run-Dev-Team.ps1) runs a gated development cycle:
+
+1. **Understand:** the senior engineer reads the governing documents and assigns independent work.
+2. **Build:** frontend, backend, and database specialists work in separate Git worktrees and report to the senior.
+3. **Test:** an independent QA agent checks each section, the reports, and governance before any code is merged.
+4. **Merge:** the launcher combines QA-cleared code in a separate integration worktree. The senior wires shared interfaces and runs tests there. This is the “migrate” step requested for the workflow; it means a code merge, not a database migration.
+5. **Test again:** independent QA checks the integrated app against the in-scope first-version PRD. The senior gets up to three integration repair cycles by default. The work is marked ready only when each section, the whole flow, the local test command, and governance checks pass.
+
+If the pre-merge gate fails, the script leaves the work unmerged and reports what needs fixing. It never merges into `main`, pushes, deploys, or runs a live database migration. Every run leaves reports and worktrees in a timestamped `team-runs` folder next to this project.
 
 From this folder in PowerShell:
 
 ```powershell
 .\scripts\Run-Dev-Team.ps1 -CheckOnly
 .\scripts\Run-Dev-Team.ps1 -Goal 'Build the next approved demo-floor slice with fictional data.'
+.\scripts\Run-Dev-Team.ps1 -Goal 'Build the next approved demo-floor slice with fictional data.' -MaxCycles 2
 ```
 
-The project must have a clean Git commit before a full run. The launcher copies fixed PRD, decision-log, Day 4, Day 5, and governance snapshots into the run folder. It checks changed paths against each role and checks that each report names the governing documents and relevant skills. [Repository agent instructions](AGENTS.md) and [team governance](governance/TEAM_GOVERNANCE.md) regulate the roles. These checks do not prove an agent understood or followed a document; the senior reviews behavior and evidence, and a human should review the senior's findings and worktree diffs before integrating anything.
+The project must have a clean Git commit before a full run. The launcher copies fixed PRD, decision-log, Day 4, Day 5, and governance snapshots into the run folder. It checks changed paths against each role and checks that each report names the governing documents and relevant skills. [Repository agent instructions](AGENTS.md) and [team governance](governance/TEAM_GOVERNANCE.md) regulate the roles. These checks do not prove an agent understood or followed a document; QA and the senior review behavior and evidence, and a human should review the integration branch before merging it into `main` or deploying it. A full run starts multiple Codex sessions and can take time and usage.

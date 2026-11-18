@@ -1,0 +1,20 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["governance_docs_read", "skills_consulted", "ready_for_review", "prd_scope_pass", "frontend_pass", "backend_pass", "database_pass", "integration_pass", "governance_pass", "tests_run", "scope_gaps", "failures", "fix_instructions"],
+  "properties": {
+    "governance_docs_read": { "type": "array", "items": { "type": "string" } },
+    "skills_consulted": { "type": "array", "items": { "type": "string" } },
+    "ready_for_review": { "type": "boolean" },
+    "prd_scope_pass": { "type": "boolean" },
+    "frontend_pass": { "type": "boolean" },
+    "backend_pass": { "type": "boolean" },
+    "database_pass": { "type": "boolean" },
+    "integration_pass": { "type": "boolean" },
+    "governance_pass": { "type": "boolean" },
+    "tests_run": { "type": "array", "items": { "type": "string" } },
+    "scope_gaps": { "type": "array", "items": { "type": "string" } },
+    "failures": { "type": "array", "items": { "type": "string" } },
+    "fix_instructions": { "type": "array", "items": { "type": "string" } }
+  }
+}
