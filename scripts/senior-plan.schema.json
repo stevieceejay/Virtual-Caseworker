@@ -1,0 +1,25 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["summary", "shared_contract", "frontend", "backend", "database"],
+  "properties": {
+    "summary": { "type": "string" },
+    "shared_contract": { "type": "string" },
+    "frontend": { "$ref": "#/$defs/assignment" },
+    "backend": { "$ref": "#/$defs/assignment" },
+    "database": { "$ref": "#/$defs/assignment" }
+  },
+  "$defs": {
+    "assignment": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["task", "acceptance_checks", "docs_and_skills", "dependencies"],
+      "properties": {
+        "task": { "type": "string" },
+        "acceptance_checks": { "type": "array", "items": { "type": "string" } },
+        "docs_and_skills": { "type": "array", "items": { "type": "string" } },
+        "dependencies": { "type": "array", "items": { "type": "string" } }
+      }
+    }
+  }
+}
