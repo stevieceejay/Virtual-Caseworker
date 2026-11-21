@@ -23,9 +23,9 @@ function Resolve-RequiredFile([string]$Path, [string]$Label) {
 
 function Test-AllowedPath([string]$Role, [string]$Path) {
     $allowed = switch ($Role) {
-        'frontend' { @('frontend/', 'public/') }
-        'backend'  { @('server.ts', 'api/', 'server/') }
-        'database' { @('prisma/', 'db/') }
+        'frontend' { @('app/page.tsx', 'app/layout.tsx', 'app/journey.tsx', 'app/goal-chooser.tsx', 'app/welcome.tsx', 'app/globals.css', 'public/', 'tests/frontend/') }
+        'backend'  { @('app/api/', 'lib/journey.ts', 'lib/route.ts', 'lib/origin.ts', 'lib/error.ts', 'proxy.ts', 'tests/backend/') }
+        'database' { @('prisma/', 'lib/db.ts', 'db/', 'tests/database/') }
         default    { @() }
     }
     $normalized = $Path.Replace('\', '/')
@@ -76,11 +76,14 @@ $baseCommit = (& git -C $project rev-parse HEAD).Trim()
 if ($LASTEXITCODE -ne 0) { throw 'The repository needs an initial commit.' }
 $dirty = @(& git -C $project status --porcelain --untracked-files=all)
 if ($LASTEXITCODE -ne 0) { throw 'Could not check the repository status.' }
+$projectPackage = Get-Content -LiteralPath (Join-Path $project 'package.json') -Raw | ConvertFrom-Json
+if (-not $projectPackage.scripts.test) { throw 'The project needs an npm test script before a team run.' }
 
 Write-Output "Project: $project"
 Write-Output "Codex CLI: $codexPath"
 Write-Output "Base commit: $baseCommit"
 Write-Output 'Required documents: present'
+Write-Output 'Integrated npm test gate: present'
 if ($dirty.Count -gt 0) { Write-Output "Uncommitted files: $($dirty.Count)" }
 if ($CheckOnly) { return }
 if ($dirty.Count -gt 0) {
@@ -125,7 +128,7 @@ $contextManifest | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $context
 $seniorPlanPrompt = @"
 You are the senior engineer for Virtual Caseworker. Your job is to assign one bounded, independent task to each of three specialists: frontend developer, backend developer, and database analyst. Read these documents before deciding: $agentRules, $governanceSnapshot, $prdSnapshot, $decisionSnapshot, $guideSnapshot, $profileSnapshot, $spikeSnapshot, $floorTestsSnapshot. Use the current approved demo floor and this run goal: $Goal
 
-The frontend developer may change only frontend/ or public/. The backend developer may change only server.ts, api/, or server/. The database analyst may change only prisma/ or db/. Shared files, deployment, production migrations, and real participant data are outside specialist authority. Give a shared interface contract that lets the work fit together. Keep Clerk, Neon, Prisma, and Vercel as selected technology, but do not claim they are already integrated. For every assignment name relevant governance documents, installed skills to read when applicable, and current official documentation to verify for evolving integrations. If a dependency prevents safe implementation, assign analysis and a proposed interface instead of guessing. In governance_docs_read list the eight governing filenames from the prompt; in skills_consulted name the relevant installed skills you read, or explain that none applied. Return only the structured plan required by the output schema.
+The frontend developer may change only app/page.tsx, app/layout.tsx, app/journey.tsx, app/goal-chooser.tsx, app/welcome.tsx, app/globals.css, public/, or tests/frontend/. The backend developer may change only app/api/, lib/journey.ts, lib/route.ts, lib/origin.ts, lib/error.ts, proxy.ts, or tests/backend/. The database analyst may change only prisma/, lib/db.ts, db/, or tests/database/. Shared files, deployment, production migrations, and real participant data are outside specialist authority. Give a shared interface contract that lets the work fit together. Keep Clerk, Neon, Prisma, and Vercel as selected technology. One signed-in fictional floor journey passed, but full first-version coverage and Production integration are not verified. For every assignment identify normal, invalid-input, failure, access, and state-change edge cases that apply; require command and observed-result evidence before a role claims completion. Name relevant governance documents, installed skills to read when applicable, and current official documentation to verify for evolving integrations. If a dependency prevents safe implementation, assign analysis and a proposed interface instead of guessing. In governance_docs_read list the eight governing filenames from the prompt; in skills_consulted name the relevant installed skills you read, or explain that none applied. Return only the structured plan required by the output schema.
 "@
 $planPromptPath = Join-Path $runRoot 'senior-plan-prompt.txt'
 $planPath = Join-Path $reportDir 'senior-plan.json'
@@ -150,9 +153,9 @@ foreach ($role in $roles) {
     $worktrees[$role] = $worktree
     $assignment = $plan.$role
     $allowedText = switch ($role) {
-        'frontend' { 'frontend/ and public/' }
-        'backend'  { 'server.ts, api/, and server/' }
-        'database' { 'prisma/ and db/' }
+        'frontend' { 'app/page.tsx, app/layout.tsx, app/journey.tsx, app/goal-chooser.tsx, app/welcome.tsx, app/globals.css, public/, and tests/frontend/' }
+        'backend'  { 'app/api/, lib/journey.ts, lib/route.ts, lib/origin.ts, lib/error.ts, proxy.ts, and tests/backend/' }
+        'database' { 'prisma/, lib/db.ts, db/, and tests/database/' }
     }
     $rolePrompt = @"
 You are the $role specialist reporting to the senior engineer. Read AGENTS.md and governance/TEAM_GOVERNANCE.md in this worktree, then the fixed documents at $prdSnapshot, $decisionSnapshot, $guideSnapshot, $profileSnapshot, $spikeSnapshot, and $floorTestsSnapshot. These are the documents that regulate this run. Read task-relevant installed SKILL.md files before using their workflows. Verify evolving Clerk, Neon, Prisma, and Vercel details in official documentation if your task needs them.
@@ -165,7 +168,7 @@ Acceptance checks: $($assignment.acceptance_checks -join '; ')
 Required docs and skills: $($assignment.docs_and_skills -join '; ')
 Dependencies to report: $($assignment.dependencies -join '; ')
 
-You may change only $allowedText. Do not edit shared files, commit, merge, push, deploy, connect a production database, run real migrations, use real participant data, or expose secrets. If a needed change is outside your paths, describe it in your handoff. Run relevant local checks when possible. In governance_docs_read, include the exact filenames AGENTS.md, TEAM_GOVERNANCE.md, PRD.md, Research-and-Decision-Log.md, Development-Guide.md, Development-Profile.md, Day4-Spike.md, and Day5-Floor-Tests.md after reading them. In files_changed, list every changed file as a repository-relative path using forward slashes, matching Git status. Report what you checked, any unresolved risk, and the exact skills and official documentation you consulted. Return only the structured report required by the output schema.
+You may change only $allowedText. Do not edit shared files, commit, merge, push, deploy, connect a production database, run real migrations, use real participant data, or expose secrets. If a needed change is outside your paths, describe it in your handoff. Test the normal path and relevant edge cases with fictional data. In checks and edge_cases_checked record exact commands, expected and observed outcomes; put every blocked, skipped, or unrun relevant case in untested_cases. Never call an unrun case passed. In governance_docs_read, include the exact filenames AGENTS.md, TEAM_GOVERNANCE.md, PRD.md, Research-and-Decision-Log.md, Development-Guide.md, Development-Profile.md, Day4-Spike.md, and Day5-Floor-Tests.md after reading them. In files_changed, list every changed file as a repository-relative path using forward slashes, matching Git status. Report what you checked, any unresolved risk, and the exact skills and official documentation you consulted. Return only the structured report required by the output schema.
 "@
     $promptPath = Join-Path $runRoot "$role-prompt.txt"
     $reportPath = Join-Path $reportDir "$role-report.json"
@@ -202,6 +205,9 @@ foreach ($role in $roles) {
             $acknowledged = ($report.governance_acknowledged -eq $true)
             if (-not $acknowledged) { $issues += 'Governance was not acknowledged.' }
             if (@($report.skills_consulted | Where-Object { $_ }).Count -eq 0) { $issues += 'Specialist did not report a skills assessment.' }
+            if (@($report.checks | Where-Object { $_ }).Count -eq 0) { $issues += 'Specialist did not report an executed check.' }
+            if (@($report.edge_cases_checked | Where-Object { $_ }).Count -eq 0) { $issues += 'Specialist did not report a relevant edge-case check.' }
+            if (@($report.untested_cases | Where-Object { $_ }).Count -gt 0) { $issues += 'Specialist has untested relevant cases.' }
             $reportedDocs = @($report.governance_docs_read) -join ' '
             foreach ($requiredName in @('AGENTS.md', 'TEAM_GOVERNANCE.md', 'PRD.md', 'Research-and-Decision-Log.md', 'Development-Guide.md', 'Development-Profile.md', 'Day4-Spike.md', 'Day5-Floor-Tests.md')) {
                 if ($reportedDocs -notlike "*$requiredName*") { $issues += "Missing document acknowledgement: $requiredName" }
@@ -235,7 +241,7 @@ $compliancePath = Join-Path $reportDir 'compliance.json'
 $compliance | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath $compliancePath -Encoding UTF8
 
 $preQaPrompt = @"
-You are the independent QA agent. Read AGENTS.md, $governanceSnapshot, $prdSnapshot, $decisionSnapshot, $guideSnapshot, $profileSnapshot, $spikeSnapshot, $floorTestsSnapshot, the senior plan at $planPath, all specialist reports in $reportDir, and the mechanical compliance report at $compliancePath. Inspect each isolated worktree: frontend $($worktrees.frontend); backend $($worktrees.backend); database $($worktrees.database). Read relevant installed skills and record them, or explain that none applied. In governance_docs_read name AGENTS.md, TEAM_GOVERNANCE.md, PRD.md, Research-and-Decision-Log.md, Development-Guide.md, Development-Profile.md, Day4-Spike.md, and Day5-Floor-Tests.md after reading them. Run relevant tests or checks for each changed section when possible. Do not edit code. Do not call a role passing merely because its report says it passed; inspect the changes and test evidence. A role that lacks working behavior or a meaningful check is not ready to merge. Return the structured QA verdict required by the schema, with concrete failures and fix instructions. The in-scope first-version PRD governs; later roadmap items are not required for this gate.
+You are the independent QA agent. Read AGENTS.md, $governanceSnapshot, $prdSnapshot, $decisionSnapshot, $guideSnapshot, $profileSnapshot, $spikeSnapshot, $floorTestsSnapshot, the senior plan at $planPath, all specialist reports in $reportDir, and the mechanical compliance report at $compliancePath. Inspect each isolated worktree: frontend $($worktrees.frontend); backend $($worktrees.backend); database $($worktrees.database). Read relevant installed skills and record them, or explain that none applied. In governance_docs_read name AGENTS.md, TEAM_GOVERNANCE.md, PRD.md, Research-and-Decision-Log.md, Development-Guide.md, Development-Profile.md, Day4-Spike.md, and Day5-Floor-Tests.md after reading them. Run relevant normal-path and edge-case checks for each changed section. Record exact evidence in tests_run and edge_cases_checked; record every blocked, skipped, unbuilt, or unrun relevant case in untested_cases. Do not edit code. Do not call a role passing merely because its report says it passed; inspect the changes and test evidence. A role that lacks working behavior or a meaningful check is not ready to merge. Return the structured QA verdict required by the schema, with concrete failures and fix instructions. The in-scope first-version PRD governs; later roadmap items are not required for this gate.
 "@
 $preQaPromptPath = Join-Path $runRoot 'premerge-qa-prompt.txt'
 $preQaPath = Join-Path $reportDir 'premerge-qa.json'
@@ -248,7 +254,7 @@ if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath $preQaPath)) {
 }
 $preQa = Get-Content -LiteralPath $preQaPath -Raw | ConvertFrom-Json
 $mechanicalIssues = @($compliance | Where-Object { $_.governance_issues.Count -gt 0 -or $_.path_violations.Count -gt 0 })
-$premergeReady = ($mechanicalIssues.Count -eq 0 -and (Test-GovernanceAcknowledgement $preQa) -and $preQa.ready_to_merge -eq $true -and $preQa.frontend_pass -eq $true -and $preQa.backend_pass -eq $true -and $preQa.database_pass -eq $true -and $preQa.governance_pass -eq $true -and @($preQa.tests_run | Where-Object { $_ }).Count -gt 0)
+$premergeReady = ($mechanicalIssues.Count -eq 0 -and (Test-GovernanceAcknowledgement $preQa) -and $preQa.ready_to_merge -eq $true -and $preQa.frontend_pass -eq $true -and $preQa.backend_pass -eq $true -and $preQa.database_pass -eq $true -and $preQa.governance_pass -eq $true -and @($preQa.tests_run | Where-Object { $_ }).Count -gt 0 -and @($preQa.edge_cases_checked | Where-Object { $_ }).Count -gt 0 -and @($preQa.untested_cases | Where-Object { $_ }).Count -eq 0 -and @($preQa.failures | Where-Object { $_ }).Count -eq 0)
 
 $integrationStatus = 'Not merged; pre-merge QA or governance checks did not pass.'
 $integrationWorktree = $null
@@ -279,7 +285,7 @@ if ($premergeReady) {
         for ($cycle = 1; $cycle -le $MaxCycles; $cycle++) {
             $previousQa = if ($integratedQaPath -and (Test-Path -LiteralPath $integratedQaPath)) { $integratedQaPath } else { 'None yet' }
             $seniorBuildPrompt = @"
-You are the senior engineer integrating Virtual Caseworker after independent pre-merge QA. Read AGENTS.md, $governanceSnapshot, $prdSnapshot, $decisionSnapshot, $guideSnapshot, $profileSnapshot, $spikeSnapshot, $floorTestsSnapshot, the plan at $planPath, pre-merge QA at $preQaPath, specialist reports in $reportDir, and previous integrated QA at $previousQa. This is integration cycle $cycle of $MaxCycles. Work in the integration worktree only. Wire the frontend, backend, and database work into one functioning app for the in-scope first-version PRD requirements and this run goal: $Goal. Add or repair meaningful tests and run them. Resolve shared-file needs such as package.json. Do not change AGENTS.md, governance/, or scripts/; do not commit, push, deploy, connect a real participant database, or use real participant data. Report what now works, what tests ran, what still fails, and which skills and official docs you consulted. A section is not done until it works in the combined app.
+You are the senior engineer integrating Virtual Caseworker after independent pre-merge QA. Read AGENTS.md, $governanceSnapshot, $prdSnapshot, $decisionSnapshot, $guideSnapshot, $profileSnapshot, $spikeSnapshot, $floorTestsSnapshot, the plan at $planPath, pre-merge QA at $preQaPath, specialist reports in $reportDir, and previous integrated QA at $previousQa. This is integration cycle $cycle of $MaxCycles. Work in the integration worktree only. Wire the frontend, backend, and database work into one functioning app for the in-scope first-version PRD requirements and this run goal: $Goal. Add or repair normal-path and edge-case tests, install worktree dependencies, provision only isolated fictional test credentials, and run the full checks. Resolve shared-file needs such as package.json. Do not change AGENTS.md, governance/, or scripts/; do not commit, push, deploy, connect a real participant database, or use real participant data. Report commands, actual outcomes, blocked or unrun cases, and skills and official docs consulted. A section is not done until it works in the combined app and QA confirms its relevant edge cases.
 "@
             $seniorBuildPromptPath = Join-Path $runRoot "senior-integration-$cycle-prompt.txt"
             $seniorBuildReport = Join-Path $reportDir "senior-integration-$cycle.md"
@@ -316,7 +322,7 @@ You are the senior engineer integrating Virtual Caseworker after independent pre
             $protectedChanges = @($protectedTracked + $protectedUntracked | Where-Object { $_ } | Sort-Object -Unique)
             $headAfterBuild = (& git -C $integrationWorktree rev-parse HEAD).Trim()
             $integratedQaPrompt = @"
-You are the independent QA agent testing the combined Virtual Caseworker app. Read AGENTS.md, $governanceSnapshot, $prdSnapshot, $decisionSnapshot, $guideSnapshot, $profileSnapshot, $spikeSnapshot, $floorTestsSnapshot, specialist reports, pre-merge QA at $preQaPath, senior integration report at $seniorBuildReport, and npm test output at $testLog. Read relevant installed skills and record them, or explain that none applied. In governance_docs_read name AGENTS.md, TEAM_GOVERNANCE.md, PRD.md, Research-and-Decision-Log.md, Development-Guide.md, Development-Profile.md, Day4-Spike.md, and Day5-Floor-Tests.md after reading them. Inspect and, where possible, test the integrated app at $integrationWorktree. Check every in-scope first-version PRD requirement, not merely the current run goal; do not count later roadmap items as required now. Check frontend, backend, database, and their complete flow. Record actual test commands and outcomes. Mark any unimplemented, untested, or failing behavior as a scope gap or failure. Check governance, including these protected-file changes: $($protectedChanges -join ', '). Do not edit code, commit, merge, or deploy. Return the structured verdict required by the schema. Only set ready_for_review true if the whole integrated app and each role's section function according to the in-scope PRD with evidence.
+You are the independent QA agent testing the combined Virtual Caseworker app. Read AGENTS.md, $governanceSnapshot, $prdSnapshot, $decisionSnapshot, $guideSnapshot, $profileSnapshot, $spikeSnapshot, $floorTestsSnapshot, specialist reports, pre-merge QA at $preQaPath, senior integration report at $seniorBuildReport, and npm test output at $testLog. Read relevant installed skills and record them, or explain that none applied. In governance_docs_read name AGENTS.md, TEAM_GOVERNANCE.md, PRD.md, Research-and-Decision-Log.md, Development-Guide.md, Development-Profile.md, Day4-Spike.md, and Day5-Floor-Tests.md after reading them. Inspect and, where possible, test the integrated app at $integrationWorktree. Check every in-scope first-version PRD requirement, not merely the current run goal; do not count later roadmap items as required now. Check frontend, backend, database, and their complete flow. Include invalid inputs, unclear or missing sources, authorization boundaries, failed saves and reads, version changes, deletion/restore, and mobile interaction where relevant. Record exact commands and observed results in tests_run and edge_cases_checked; list every blocked, skipped, unbuilt, or unrun in-scope check in untested_cases and scope_gaps. Check governance, including these protected-file changes: $($protectedChanges -join ', '). Do not edit code, commit, merge, or deploy. Return the structured verdict required by the schema. Only set ready_for_review true if the whole integrated app and each role's section function according to the in-scope PRD with normal and edge-case evidence and no untested cases.
 "@
             $integratedQaPromptPath = Join-Path $runRoot "integrated-qa-$cycle-prompt.txt"
             $integratedQaPath = Join-Path $reportDir "integrated-qa-$cycle.json"
@@ -329,7 +335,7 @@ You are the independent QA agent testing the combined Virtual Caseworker app. Re
                 break
             }
             $integratedQa = Get-Content -LiteralPath $integratedQaPath -Raw | ConvertFrom-Json
-            $integratedReady = ($seniorBuildExit -eq 0 -and $testExit -eq 0 -and $protectedChanges.Count -eq 0 -and $headAfterBuild -eq $mergedCommit -and (Test-GovernanceAcknowledgement $integratedQa) -and $integratedQa.ready_for_review -eq $true -and $integratedQa.prd_scope_pass -eq $true -and $integratedQa.frontend_pass -eq $true -and $integratedQa.backend_pass -eq $true -and $integratedQa.database_pass -eq $true -and $integratedQa.integration_pass -eq $true -and $integratedQa.governance_pass -eq $true -and @($integratedQa.tests_run | Where-Object { $_ }).Count -gt 0 -and @($integratedQa.scope_gaps | Where-Object { $_ }).Count -eq 0 -and @($integratedQa.failures | Where-Object { $_ }).Count -eq 0)
+            $integratedReady = ($seniorBuildExit -eq 0 -and $testExit -eq 0 -and $protectedChanges.Count -eq 0 -and $headAfterBuild -eq $mergedCommit -and (Test-GovernanceAcknowledgement $integratedQa) -and $integratedQa.ready_for_review -eq $true -and $integratedQa.prd_scope_pass -eq $true -and $integratedQa.frontend_pass -eq $true -and $integratedQa.backend_pass -eq $true -and $integratedQa.database_pass -eq $true -and $integratedQa.integration_pass -eq $true -and $integratedQa.governance_pass -eq $true -and @($integratedQa.tests_run | Where-Object { $_ }).Count -gt 0 -and @($integratedQa.edge_cases_checked | Where-Object { $_ }).Count -gt 0 -and @($integratedQa.untested_cases | Where-Object { $_ }).Count -eq 0 -and @($integratedQa.scope_gaps | Where-Object { $_ }).Count -eq 0 -and @($integratedQa.failures | Where-Object { $_ }).Count -eq 0)
             if ($integratedReady) {
                 $integrationStatus = 'Integrated app passed the required local test and independent QA gates; branch is ready for human review.'
                 break
@@ -342,7 +348,7 @@ You are the independent QA agent testing the combined Virtual Caseworker app. Re
 $reviewPrompt = @"
 You are the senior engineer completing this Virtual Caseworker team run. Read AGENTS.md, $governanceSnapshot, $prdSnapshot, $decisionSnapshot, $guideSnapshot, $profileSnapshot, $spikeSnapshot, $floorTestsSnapshot, your original plan at $planPath, all three specialist reports in $reportDir, the launcher compliance result at $compliancePath, pre-merge QA at $preQaPath, and integrated QA at $integratedQaPath if it exists. Inspect changed code in these isolated worktrees: frontend $($worktrees.frontend); backend $($worktrees.backend); database $($worktrees.database); integration $integrationWorktree. The run goal was: $Goal. Integration status: $integrationStatus
 
-Produce a Markdown review for the product owner: what each role delivered, which acceptance checks have evidence, missing checks, any governance or path violation, integration conflicts, and whether the combined app is ready. Include a Governance and Skills section naming the eight governing documents and any installed skills consulted. Distinguish completed work from proposals. Do not edit, commit, merge, deploy, or claim a feature passed without evidence. If a worker failed, QA found a gap, or the integrated app did not pass all gates, clearly mark the overall work incomplete and list next fixes.
+Produce a Markdown review for the product owner: what each role delivered, which normal and edge-case acceptance checks have evidence, missing or blocked checks, any governance or path violation, integration conflicts, and whether the combined app is ready. Include a Governance and Skills section naming the eight governing documents and any installed skills consulted. Distinguish completed work from proposals. Do not edit, commit, merge, deploy, or claim a feature passed without evidence. If a worker failed, QA found a gap, or the integrated app did not pass all gates, clearly mark the overall work incomplete and list next fixes.
 "@
 $reviewPromptPath = Join-Path $runRoot 'senior-review-prompt.txt'
 $reviewPath = Join-Path $reportDir 'senior-review.md'

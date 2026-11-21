@@ -1,0 +1,199 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum RecordState {
+  ACTIVE
+  TRASH
+  PURGED
+}
+
+enum RequirementStatus {
+  NEEDS_CLARIFICATION
+  AWAITING_PARTICIPANT_REVIEW
+  PARTICIPANT_CONFIRMED
+  EXTERNALLY_VERIFIED
+  SOURCE_REMOVED
+  CORRECTED
+}
+
+enum PlanStatus {
+  DRAFT
+  APPROVED
+  NEEDS_REVIEW
+}
+
+enum ProfileEntryKind {
+  INTEREST
+  SELF_REPORTED_SKILL
+  SELF_REPORTED_PROGRESS
+}
+
+model Participant {
+  id              String           @id @default(uuid()) @db.Uuid
+  clerkUserId     String           @unique
+  createdAt       DateTime         @default(now())
+  updatedAt       DateTime         @updatedAt
+  goals           Goal[]
+  sources         SourceDocument[]
+  requirements    Requirement[]
+  plans           PlanVersion[]
+  intakeAnswers   IntakeAnswer[]
+  profileEntries  ProfileEntry[]
+  changeEvents    ChangeEvent[]
+}
+
+model Goal {
+  id             String          @id @default(uuid()) @db.Uuid
+  participantId  String          @db.Uuid
+  requestId      String?         @db.Uuid
+  title          String?
+  isPriority     Boolean         @default(false)
+  state          RecordState     @default(ACTIVE)
+  deletedAt      DateTime?
+  purgeAfter     DateTime?
+  createdAt      DateTime        @default(now())
+  updatedAt      DateTime        @updatedAt
+  participant    Participant     @relation(fields: [participantId], references: [id])
+  planGoals      PlanGoal[]
+  profileEntries ProfileEntry[]
+
+  @@index([participantId, state])
+  @@unique([participantId, requestId])
+}
+
+model SourceDocument {
+  id            String        @id @default(uuid()) @db.Uuid
+  participantId String        @db.Uuid
+  requestId     String?       @db.Uuid
+  contentHash   String?
+  filename      String?
+  mimeType      String?
+  blobPath      String?       @unique
+  state         RecordState   @default(ACTIVE)
+  deletedAt     DateTime?
+  purgeAfter    DateTime?
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+  participant   Participant   @relation(fields: [participantId], references: [id])
+  requirements  Requirement[]
+
+  @@index([participantId, state])
+  @@unique([participantId, requestId])
+}
+
+model Requirement {
+  id                    String            @id @default(uuid()) @db.Uuid
+  participantId         String            @db.Uuid
+  requestId             String?           @db.Uuid
+  sourceDocumentId      String            @db.Uuid
+  statement             String?
+  status                RequirementStatus @default(AWAITING_PARTICIPANT_REVIEW)
+  replacesRequirementId String?           @db.Uuid
+  participantReviewedAt DateTime?
+  createdAt             DateTime          @default(now())
+  updatedAt             DateTime          @updatedAt
+  participant           Participant       @relation(fields: [participantId], references: [id])
+  sourceDocument        SourceDocument    @relation(fields: [sourceDocumentId], references: [id])
+  replaces              Requirement?      @relation("RequirementCorrections", fields: [replacesRequirementId], references: [id])
+  corrections           Requirement[]     @relation("RequirementCorrections")
+  planRequirements      PlanRequirement[]
+
+  @@index([participantId, status])
+  @@index([sourceDocumentId])
+  @@unique([participantId, requestId])
+}
+
+model PlanVersion {
+  id               String            @id @default(uuid()) @db.Uuid
+  participantId    String            @db.Uuid
+  requestId        String?           @db.Uuid
+  approvalRequestId String?          @db.Uuid
+  version          Int
+  status           PlanStatus        @default(DRAFT)
+  content          Json
+  approvedAt       DateTime?
+  createdAt        DateTime          @default(now())
+  updatedAt        DateTime          @updatedAt
+  participant      Participant       @relation(fields: [participantId], references: [id])
+  planGoals        PlanGoal[]
+  planRequirements PlanRequirement[]
+
+  @@unique([participantId, version])
+  @@unique([participantId, requestId])
+  @@unique([participantId, approvalRequestId])
+  @@index([participantId, status])
+}
+
+model PlanGoal {
+  planVersionId String      @db.Uuid
+  goalId        String      @db.Uuid
+  planVersion   PlanVersion @relation(fields: [planVersionId], references: [id])
+  goal          Goal        @relation(fields: [goalId], references: [id])
+
+  @@id([planVersionId, goalId])
+}
+
+model PlanRequirement {
+  planVersionId String      @db.Uuid
+  requirementId String      @db.Uuid
+  planVersion   PlanVersion @relation(fields: [planVersionId], references: [id])
+  requirement   Requirement @relation(fields: [requirementId], references: [id])
+
+  @@id([planVersionId, requirementId])
+}
+
+model IntakeAnswer {
+  id            String      @id @default(uuid()) @db.Uuid
+  participantId String      @db.Uuid
+  questionKey   String
+  answer        Json?
+  skipCount     Int         @default(0)
+  confirmedAt   DateTime?
+  createdAt     DateTime    @default(now())
+  updatedAt     DateTime    @updatedAt
+  participant   Participant @relation(fields: [participantId], references: [id])
+
+  @@unique([participantId, questionKey])
+}
+
+model ProfileEntry {
+  id            String           @id @default(uuid()) @db.Uuid
+  participantId String           @db.Uuid
+  goalId        String?          @db.Uuid
+  kind          ProfileEntryKind
+  wording       String?
+  value         Decimal?         @db.Decimal(12, 2)
+  unit          String?
+  activityDate  DateTime?
+  state         RecordState      @default(ACTIVE)
+  deletedAt     DateTime?
+  purgeAfter    DateTime?
+  createdAt     DateTime         @default(now())
+  updatedAt     DateTime         @updatedAt
+  participant   Participant      @relation(fields: [participantId], references: [id])
+  goal          Goal?            @relation(fields: [goalId], references: [id], onDelete: SetNull)
+
+  @@index([participantId, state])
+}
+
+// Keep only IDs, action names, and timestamps here. Free-text answers belong
+// neither in this ledger nor in the separate intake-research insights store.
+model ChangeEvent {
+  id            String      @id @default(uuid()) @db.Uuid
+  participantId String      @db.Uuid
+  entityKind    String
+  entityId      String      @db.Uuid
+  action        String
+  occurredAt    DateTime    @default(now())
+  expiresAt     DateTime
+  participant   Participant @relation(fields: [participantId], references: [id])
+
+  @@index([expiresAt])
+  @@index([participantId, entityId])
+}

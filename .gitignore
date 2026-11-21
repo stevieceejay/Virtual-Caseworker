@@ -1,4 +1,11 @@
 .vercel/
 .env*
 node_modules/
+.npm-cache/
+generated/
+.next/
+.next-turbopack/
+playwright-report/
+test-results/
+*.tsbuildinfo
 .neon

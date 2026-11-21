@@ -1,12 +1,25 @@
-# Virtual Caseworker capstone starter
+# Virtual Caseworker capstone
 
-This is the empty Node.js app for the Week 10 setup step. It shows a placeholder page and a health response; it has no participant features, accounts, uploaded files, or stored data.
+The local app is a partial Next.js demo on Node.js. It has Clerk development sign-in screens and a fictional-data journey for a goal, private email upload, source passage review, and plan approval. Local fictional checks also cover intake save/resume, extraction correction, document Trash/restore transitions, retry handling, and simulated failure responses. The public Production deployment is still the older placeholder.
 
 ## Run locally
 
-From this folder, run `npm start`, then open `http://localhost:3000`. The health response is at `http://localhost:3000/health`. Set `PORT` if port 3000 is unavailable. The root `server.ts` file is the Vercel Node.js entry point.
+From this folder, run `npm run dev`, then open `http://localhost:3000`. Use fictional files only. Local `.env.local` contains development Clerk, Neon, and Blob settings and is ignored by Git. API routes are disabled unless the database host matches the configured fictional-data branch. That branch expires November 26, 2026.
 
-The product owner chose Node.js, Clerk, Neon, Prisma, and Vercel. This starter currently uses only Node.js; sign-in and database access are not wired in. The product-owner-approved demo floor and requirements are in [the PRD](../outputs/Virtual_Caseworker_PRD_Draft.md). Uploaded-file storage remains open. The empty starter is live at [virtual-caseworker-app.vercel.app](https://virtual-caseworker-app.vercel.app/); its public page and health response were verified on November 18, 2026. The fictional Day 4 document trial has not run against this placeholder app.
+The product owner chose Node.js, Clerk, Neon, Prisma, Vercel, and Vercel Private Blob. The product-owner-approved demo floor and requirements are in [the PRD](../outputs/Virtual_Caseworker_PRD_Draft.md). The public deployment still has no participant workflow. The [latest test coverage](../outputs/Virtual_Caseworker_Test_Coverage_2026-11-19.md) records the newer local checks and remaining gaps; a repeatable authenticated two-account browser suite and full first-version acceptance remain open. A separate CRM is not part of this first-version scope.
+
+On November 19, 2026, a Prisma 7 schema and migration were applied to an isolated, schema-only Neon branch named `vc-fictional-dev-20261119`. A private Vercel Blob store named `virtual-caseworker-documents-test` is connected to **Development only**. Production remains connected to the original Neon main branch. Clerk Production is not configured.
+
+Run `npx prisma validate` and `npx prisma generate` after changing the schema. `npm run test:storage` checks fictional direct storage. `npm run test:journey` checks the local journey functions and cross-account isolation with synthetic account IDs. These checks remove their data afterward. They do not prove PDF/DOCX extraction, scheduled 30-day purge, backup expiry, or restored-backup safety. Do not use real participant data until the [storage and deletion gate](../outputs/Virtual_Caseworker_Storage_and_Deletion_Check_2026-11-18.md) passes.
+
+Testing includes `npm run lint`, `npm run test:unit`, and `npm run test:browser` (desktop and mobile Edge). `npm test` runs those checks, the build, and the isolated fictional journey in sequence. The browser suite covers signed-out behavior, mocked failure responses, and fictional intake/document transitions; one signed-in fictional floor journey was run manually. A repeatable authenticated two-account browser suite, actual service outages, PDF/DOCX extraction, full Guide/Profile and download behavior, scheduled purge, and backup restore proof remain open. Run the journey only with the isolated branch and private Development store; missing or incorrect test credentials must fail the gate rather than be treated as a pass. The [Day 5 matrix](../outputs/Day5_Virtual_Caseworker_Floor_Test_List.md) tracks passed and open edge cases.
+
+## Dependencies for the next page build
+
+- **Local code and checks:** Node.js/npm, the committed `package-lock.json`, Next.js, Clerk, Prisma/Neon, Vercel Blob, and Playwright are the current dependencies. Use `npm ci` in a new worktree and run the checks relevant to the changed page. No CRM, email/MCP connector, course platform, ride provider, or new package is required to build the first-version pages.
+- **Fictional-data services:** The current local `.env.local` supplies Clerk development keys, the isolated Neon branch, and a private Development Blob token. The file is ignored by Git. The branch is documented to expire November 26, 2026; check or renew it before a later team run.
+- **Isolated agent worktrees:** A clean Git commit lets the team launcher start. Each worktree needs its own approved way to access only fictional test credentials for service checks; ignored `.env.local` is not included in a Git worktree. Do not put secret values in prompts, reports, commits, or logs. UI-only checks can use fictional mocked responses, but a service journey must not be marked passed without its isolated credentials and actual run.
+- **Production:** The public Vercel deployment is a placeholder, and Production Clerk and data-release gates are not ready. Page development and PTK fictional-data preparation do not require Production activation.
 
 ## Run the development team
 

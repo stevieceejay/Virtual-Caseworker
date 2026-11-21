@@ -1,7 +1,7 @@
 {
   "type": "object",
   "additionalProperties": false,
-  "required": ["governance_acknowledged", "governance_docs_read", "skills_consulted", "official_docs_consulted", "summary", "files_changed", "checks", "risks", "handoff"],
+  "required": ["governance_acknowledged", "governance_docs_read", "skills_consulted", "official_docs_consulted", "summary", "files_changed", "checks", "edge_cases_checked", "untested_cases", "risks", "handoff"],
   "properties": {
     "governance_acknowledged": { "type": "boolean" },
     "governance_docs_read": { "type": "array", "items": { "type": "string" } },
@@ -10,6 +10,8 @@
     "summary": { "type": "string" },
     "files_changed": { "type": "array", "items": { "type": "string" } },
     "checks": { "type": "array", "items": { "type": "string" } },
+    "edge_cases_checked": { "type": "array", "items": { "type": "string" } },
+    "untested_cases": { "type": "array", "items": { "type": "string" } },
     "risks": { "type": "array", "items": { "type": "string" } },
     "handoff": { "type": "string" }
   }
