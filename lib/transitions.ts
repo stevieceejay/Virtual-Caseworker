@@ -173,6 +173,7 @@ export async function replaceRequirement(userId: string, requirementId: string, 
       participantId: current.participantId,
       sourceDocumentId: current.sourceDocumentId,
       replacesRequirementId: current.id,
+      claimKind: current.claimKind,
       statement: passage,
       status: /\[[^\]]*(?:illegible|unclear|missing)[^\]]*\]/i.test(passage)
         ? 'NEEDS_CLARIFICATION' : 'AWAITING_PARTICIPANT_REVIEW',

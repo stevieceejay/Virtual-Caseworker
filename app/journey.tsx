@@ -4,12 +4,13 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import GoalChooser from './goal-chooser';
 import Intake from './intake';
 
-type Goal = { id: string; title: string };
+type Goal = { id: string; title: string; isPriority?: boolean; requirementIds?: string[]; progressIds?: string[] };
 type Document = { id: string; filename: string };
 type TrashedDocument = { id: string; filename: string; purgeAfter: string; restorable?: boolean };
-type Requirement = { id: string; sourceDocumentId: string; statement: string; status: string };
-type Plan = { id: string; version: number; status: string; content: { steps?: string[] }; goalId?: string | null; sourceFilename?: string | null };
-type State = { goals: Goal[]; documents: Document[]; trashedDocuments: TrashedDocument[]; requirements: Requirement[]; plans: Plan[] };
+type Requirement = { id: string; sourceDocumentId: string; statement: string; status: string; claimKind?: 'REQUIREMENT' | 'ENROLLMENT' | 'INVITATION' | 'OTHER'; goalIds?: string[] };
+type Progress = { id: string; wording: string; value: number; unit: string; activityDate: string; evidenceStatus: string; goalIds: string[] };
+type Plan = { id: string; version: number; status: string; content: { steps?: string[] }; goalId?: string | null; goalIds?: string[]; requirementId?: string | null; sourceFilename?: string | null; requirements?: { id: string; sourceFilename: string; status: string }[] };
+type State = { goals: Goal[]; documents: Document[]; trashedDocuments: TrashedDocument[]; requirements: Requirement[]; plans: Plan[]; progress?: Progress[] };
 type Feedback = { kind: 'success' | 'warning' | 'error'; text: string };
 
 const empty: State = { goals: [], documents: [], trashedDocuments: [], requirements: [], plans: [] };
@@ -36,11 +37,21 @@ export default function Journey() {
   const [documentId, setDocumentId] = useState('');
   const [documentText, setDocumentText] = useState('');
   const [passage, setPassage] = useState('');
+  const [claimKind, setClaimKind] = useState<'REQUIREMENT' | 'ENROLLMENT' | 'INVITATION' | 'OTHER'>('REQUIREMENT');
   const [requirementId, setRequirementId] = useState('');
   const [correctionId, setCorrectionId] = useState('');
   const [correctionPassage, setCorrectionPassage] = useState('');
   const [draftId, setDraftId] = useState('');
   const [steps, setSteps] = useState<string[]>([]);
+  const [progressWording, setProgressWording] = useState('');
+  const [progressValue, setProgressValue] = useState('');
+  const [progressUnit, setProgressUnit] = useState('');
+  const [progressDate, setProgressDate] = useState('');
+  const [progressGoalIds, setProgressGoalIds] = useState<string[]>([]);
+  const [linkGoalId, setLinkGoalId] = useState('');
+  const [linkRequirementId, setLinkRequirementId] = useState('');
+  const [planGoalIds, setPlanGoalIds] = useState<string[]>([]);
+  const [planRequirementIds, setPlanRequirementIds] = useState<string[]>([]);
   const [feedback, setFeedback] = useState<Feedback | null>(null);
   const [busy, setBusy] = useState(false);
   const sourceRef = useRef<HTMLTextAreaElement>(null);
@@ -99,6 +110,7 @@ export default function Journey() {
   const confirmed = state.requirements.filter((r) => r.status === 'PARTICIPANT_CONFIRMED');
   const approved = state.plans.find((p) => p.status === 'APPROVED');
   const trashedDocuments = state.trashedDocuments ?? [];
+  const toggleId = (current: string[], id: string) => current.includes(id) ? current.filter((value) => value !== id) : [...current, id];
 
   return (
     <div className="journey">
@@ -127,6 +139,56 @@ export default function Journey() {
         </form>
         {state.goals.length > 0 && <div className="saved-list"><label htmlFor="saved-goal">Goal for this plan</label><select id="saved-goal" value={goalId} onChange={(event) => setGoalId(event.target.value)}>{state.goals.map((goal) => <option key={goal.id} value={goal.id}>{goal.title}</option>)}</select></div>}
       </section>
+
+      {state.goals.length > 0 && <section className="card coordination" aria-labelledby="coordination-title">
+        <p className="section-kicker">Your connected path</p>
+        <h2 id="coordination-title">See every goal together</h2>
+        <p>Choose a priority without losing other goals. Link a document passage to the goals it concerns, and record one activity under more than one goal. A self-reported activity is never proof of an official outcome.</p>
+        <div className="goal-map">
+          {state.goals.map((goal) => {
+            const linked = state.requirements.filter((requirement) => requirement.goalIds?.includes(goal.id) && requirement.status !== 'CORRECTED');
+            const progress = (state.progress ?? []).filter((entry) => entry.goalIds.includes(goal.id));
+            const plans = state.plans.filter((plan) => (plan.goalIds ?? (plan.goalId ? [plan.goalId] : [])).includes(goal.id));
+            return <article className="goal-map-card" key={goal.id}>
+              <div className="goal-map-heading"><h3>{goal.title}</h3><span>{goal.isPriority ? 'Current priority' : 'Active goal'}</span></div>
+              {!goal.isPriority && <button type="button" className="secondary" disabled={busy} onClick={() => void run(async () => {
+                await requestJson(`/api/goals/${goal.id}/priority`, { method: 'POST' });
+                if (!await refreshAfterSave()) return 'Priority saved, but the goal list could not reload. Please refresh.';
+              }, 'Priority changed. Your other goals and progress remain.')}>Make my priority</button>}
+              <h4>Documented passages</h4>
+              {linked.length ? <ul>{linked.map((requirement) => <li key={requirement.id}>{requirement.statement} <small>{state.documents.find((document) => document.id === requirement.sourceDocumentId)?.filename ?? 'Source removed'} · {(requirement.claimKind ?? 'REQUIREMENT').replaceAll('_', ' ').toLowerCase()} · {requirement.status.replaceAll('_', ' ').toLowerCase()} · Participant review is not outside verification</small></li>)}</ul> : <p className="hint">No document passage linked yet. Formal requirements for this goal may still be unknown.</p>}
+              <h4>Progress you recorded</h4>
+              {progress.length ? <ul>{progress.map((entry) => <li key={entry.id}>{entry.wording} · {entry.value} {entry.unit} <small>{entry.activityDate} · Self-reported; also linked to {entry.goalIds.length} goal{entry.goalIds.length === 1 ? '' : 's'}</small></li>)}</ul> : <p className="hint">No progress recorded for this goal yet.</p>}
+              <h4>Plan and next action</h4>
+              {plans.length ? <p>Version {plans[0].version}: {plans[0].status.replaceAll('_', ' ').toLowerCase()}. Review this goal’s actions in the plan below.</p> : <p className="hint">Choose a next step. No plan has been approved for this goal.</p>}
+            </article>;
+          })}
+        </div>
+        {state.requirements.length > 0 && <div className="coordination-form">
+          <h3>Connect a passage to a goal</h3>
+          <p>Linking keeps the original source and review status. It does not confirm that an outside organization accepted the passage.</p>
+          <div className="coordination-fields"><div><label htmlFor="link-goal">Goal</label><select id="link-goal" value={linkGoalId} onChange={(event) => setLinkGoalId(event.target.value)}><option value="">Choose a goal</option>{state.goals.map((goal) => <option key={goal.id} value={goal.id}>{goal.title}</option>)}</select></div><div><label htmlFor="link-requirement">Document passage</label><select id="link-requirement" value={linkRequirementId} onChange={(event) => setLinkRequirementId(event.target.value)}><option value="">Choose a passage</option>{state.requirements.filter((entry) => !['CORRECTED', 'SOURCE_REMOVED'].includes(entry.status)).map((entry, index) => <option key={entry.id} value={entry.id}>Passage {index + 1} · {state.documents.find((document) => document.id === entry.sourceDocumentId)?.filename ?? 'Source unavailable'}</option>)}</select></div></div>
+          <button type="button" disabled={busy || !linkGoalId || !linkRequirementId} onClick={() => void run(async () => {
+            await requestJson(`/api/goals/${linkGoalId}/requirements`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ requirementId: linkRequirementId }) });
+            if (!await refreshAfterSave()) return 'Link saved, but the goal view could not reload. Please refresh.';
+          }, 'Passage linked to the selected goal.')}>Link selected passage to selected goal</button>
+        </div>}
+        <form className="coordination-form" onSubmit={(event) => { event.preventDefault(); void run(async () => {
+          const payload = { wording: progressWording, value: Number(progressValue), unit: progressUnit, activityDate: progressDate, goalIds: progressGoalIds };
+          const id = pendingId('progress', JSON.stringify(payload));
+          await requestJson('/api/profile/progress', { method: 'POST', headers: { 'content-type': 'application/json', 'idempotency-key': id }, body: JSON.stringify(payload) });
+          pendingRequests.current.delete('progress');
+          setProgressWording(''); setProgressValue(''); setProgressUnit(''); setProgressDate(''); setProgressGoalIds([]);
+          if (!await refreshAfterSave()) return 'Activity saved, but the profile could not reload. Please refresh.';
+        }, 'Self-reported activity saved under the selected goals.'); }}>
+          <h3>Record an activity</h3>
+          <p>This stays clearly labeled self-reported, even when it supports two goals.</p>
+          <label htmlFor="progress-wording">What did you do?</label><input id="progress-wording" value={progressWording} onChange={(event) => setProgressWording(event.target.value)} maxLength={300} required />
+          <div className="coordination-fields"><div><label htmlFor="progress-value">Amount</label><input id="progress-value" type="number" min="0" max="999999" step="any" value={progressValue} onChange={(event) => setProgressValue(event.target.value)} required /></div><div><label htmlFor="progress-unit">Unit, such as hours</label><input id="progress-unit" value={progressUnit} onChange={(event) => setProgressUnit(event.target.value)} maxLength={40} required /></div><div><label htmlFor="progress-date">Activity date</label><input id="progress-date" type="date" max={new Date().toISOString().slice(0, 10)} value={progressDate} onChange={(event) => setProgressDate(event.target.value)} required /></div></div>
+          <fieldset><legend>Goals this activity supports</legend>{state.goals.map((goal) => <label className="coordination-check" key={goal.id}><input type="checkbox" checked={progressGoalIds.includes(goal.id)} onChange={() => setProgressGoalIds((ids) => toggleId(ids, goal.id))} />{goal.title}</label>)}</fieldset>
+          <button disabled={busy || progressGoalIds.length === 0}>Save self-reported activity</button>
+        </form>
+      </section>}
 
       <section className="card" aria-labelledby="document-title">
         <h2 id="document-title"><span className="number">2</span> Upload a source document</h2>
@@ -179,8 +241,8 @@ export default function Journey() {
         <form onSubmit={(event) => {
           event.preventDefault();
           void run(async () => {
-            const id = pendingId('requirement', JSON.stringify({ sourceId: documentId, passage: passage.trim() }));
-            const selected = await requestJson<Requirement>('/api/requirements', { method: 'POST', headers: { 'content-type': 'application/json', 'idempotency-key': id }, body: JSON.stringify({ sourceId: documentId, passage }) });
+            const id = pendingId('requirement', JSON.stringify({ sourceId: documentId, passage: passage.trim(), claimKind }));
+            const selected = await requestJson<Requirement>('/api/requirements', { method: 'POST', headers: { 'content-type': 'application/json', 'idempotency-key': id }, body: JSON.stringify({ sourceId: documentId, passage, claimKind }) });
             pendingRequests.current.delete('requirement');
             if (selected.status === 'PARTICIPANT_CONFIRMED') setRequirementId(selected.id);
             if (!await refreshAfterSave()) return 'Passage saved, but the list could not reload. Please refresh the page.';
@@ -188,9 +250,10 @@ export default function Journey() {
         }}>
           <label htmlFor="passage">Selected passage</label>
           <textarea id="passage" value={passage} onChange={(event) => setPassage(event.target.value)} rows={4} required />
+          <label htmlFor="claim-kind">What does this passage show?</label><select id="claim-kind" value={claimKind} onChange={(event) => setClaimKind(event.target.value as typeof claimKind)}><option value="REQUIREMENT">A stated requirement</option><option value="ENROLLMENT">Enrollment, not completion</option><option value="INVITATION">An invitation, not employment</option><option value="OTHER">Another source statement</option></select>
           <button disabled={busy || !documentId}>Save passage for review</button>
         </form>
-        <div className="saved-list">{state.requirements.map((requirement) => <div className="item" key={requirement.id}><p>{requirement.statement || 'Wording removed'}</p><small>{requirement.status.replaceAll('_', ' ').toLowerCase()}</small>{requirement.status === 'AWAITING_PARTICIPANT_REVIEW' && <button className="secondary" disabled={busy} onClick={() => void run(async () => {
+        <div className="saved-list">{state.requirements.map((requirement) => <div className="item" key={requirement.id}><p>{requirement.statement || 'Wording removed'}</p><small>{(requirement.claimKind ?? 'REQUIREMENT').replaceAll('_', ' ').toLowerCase()} · {requirement.status.replaceAll('_', ' ').toLowerCase()}</small>{requirement.status === 'AWAITING_PARTICIPANT_REVIEW' && <button className="secondary" disabled={busy} onClick={() => void run(async () => {
           await requestJson(`/api/requirements/${requirement.id}/confirm`, { method: 'POST' });
           setRequirementId(requirement.id);
           if (!await refreshAfterSave()) return 'Requirement confirmed, but the list could not reload. Please refresh the page.';
@@ -210,9 +273,11 @@ export default function Journey() {
 
       <section className="card" aria-labelledby="plan-title">
         <h2 id="plan-title"><span className="number">4</span> Review and approve a plan</h2>
-        <div className="inline"><label htmlFor="plan-requirement">Confirmed requirement</label><select id="plan-requirement" value={requirementId} onChange={(event) => setRequirementId(event.target.value)}><option value="">Choose one</option>{confirmed.map((requirement) => <option key={requirement.id} value={requirement.id}>{requirement.statement.slice(0, 80)}</option>)}</select><button disabled={busy || !goalId || !requirementId} onClick={() => void run(async () => {
-          const id = pendingId('draft', JSON.stringify({ goalId, requirementId }));
-          const plan = await requestJson<Plan>('/api/plans/draft', { method: 'POST', headers: { 'content-type': 'application/json', 'idempotency-key': id }, body: JSON.stringify({ goalId, requirementId }) });
+        {state.goals.length > 1 && <div className="coordination-form"><p>For a coordinated plan, select all goals and confirmed source passages it should cover. Link each passage to a selected goal above first. A goal without a document can still have a chosen next step; its formal requirements stay unknown.</p><div className="coordination-fields"><fieldset><legend>Goals in this plan</legend>{state.goals.map((goal) => <label className="coordination-check" key={goal.id}><input type="checkbox" checked={planGoalIds.includes(goal.id)} onChange={() => setPlanGoalIds((ids) => toggleId(ids, goal.id))} />{goal.title}</label>)}</fieldset><fieldset><legend>Confirmed passages in this plan</legend>{confirmed.map((requirement) => <label className="coordination-check" key={requirement.id}><input type="checkbox" checked={planRequirementIds.includes(requirement.id)} onChange={() => setPlanRequirementIds((ids) => toggleId(ids, requirement.id))} />{requirement.statement}</label>)}</fieldset></div></div>}
+        <div className="inline"><label htmlFor="plan-requirement">Confirmed requirement</label><select id="plan-requirement" value={requirementId} onChange={(event) => setRequirementId(event.target.value)}><option value="">Choose one</option>{confirmed.map((requirement) => <option key={requirement.id} value={requirement.id}>{requirement.statement.slice(0, 80)}</option>)}</select><button disabled={busy || (planGoalIds.length ? planRequirementIds.length === 0 : !goalId || !requirementId)} onClick={() => void run(async () => {
+          const payload = planGoalIds.length ? { goalIds: planGoalIds, requirementIds: planRequirementIds } : { goalId, requirementId };
+          const id = pendingId('draft', JSON.stringify(payload));
+          const plan = await requestJson<Plan>('/api/plans/draft', { method: 'POST', headers: { 'content-type': 'application/json', 'idempotency-key': id }, body: JSON.stringify(payload) });
           pendingRequests.current.delete('draft');
           setDraftId(plan.id); setSteps(plan.content.steps || []);
           if (!await refreshAfterSave()) return 'Draft saved, but the list could not reload. Please refresh the page.';
@@ -224,7 +289,7 @@ export default function Journey() {
           setDraftId('');
           if (!await refreshAfterSave()) return 'Plan approved, but the list could not reload. Please refresh the page.';
         }, 'Plan approved and saved.')}>Approve this plan</button></div>}
-        {approved && <div className="approved"><h3>Approved plan, version {approved.version}</h3><p><strong>Goal:</strong> {state.goals.find((goal) => goal.id === approved.goalId)?.title || 'Goal no longer active'}</p>{approved.sourceFilename && <p><strong>Requirement source:</strong> {approved.sourceFilename}</p>}<ol>{(approved.content.steps || []).map((step, index) => <li key={index}>{step}</li>)}</ol><p>This is the version you approved.</p></div>}
+        {approved && <div className="approved"><h3>Approved plan, version {approved.version}</h3><p><strong>Goals:</strong> {(approved.goalIds ?? (approved.goalId ? [approved.goalId] : [])).map((id) => state.goals.find((goal) => goal.id === id)?.title ?? 'Goal no longer active').join('; ')}</p><p><strong>Requirement sources:</strong> {approved.requirements?.map((entry) => entry.sourceFilename).filter(Boolean).join('; ') || approved.sourceFilename || 'None shown'}</p><ol>{(approved.content.steps || []).map((step, index) => <li key={index}>{step}</li>)}</ol><p>This is the version you approved. An uploaded document and participant confirmation are not outside verification.</p></div>}
         {state.plans.filter((plan) => plan.status === 'NEEDS_REVIEW').map((plan) => <div className="notice" key={plan.id}><h3>Plan version {plan.version} needs review</h3><p>This version is history. Review the changed intake answer or document and approve a new draft.</p></div>)}
       </section>
     </div>

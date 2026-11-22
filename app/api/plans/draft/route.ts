@@ -8,7 +8,7 @@ export async function POST(request: Request) {
     requireSameOrigin(request);
     const userId = await signedInUserId();
     const body = await request.json();
-    const plan = await draftPlan(userId, body.goalId, body.requirementId, requireRequestId(request.headers.get('idempotency-key')));
+    const plan = await draftPlan(userId, body.goalIds ?? body.goalId, body.requirementIds ?? body.requirementId, requireRequestId(request.headers.get('idempotency-key')));
     return NextResponse.json({ id: plan.id, version: plan.version, status: plan.status, content: plan.content }, { status: 201 });
   } catch (error) {
     return responseForError(error);

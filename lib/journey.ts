@@ -19,9 +19,10 @@ async function loadParticipantState(userId: string) {
   return db().participant.findUnique({
     where: { clerkUserId: userId },
     include: {
-      goals: { where: { state: 'ACTIVE' }, orderBy: { createdAt: 'asc' } },
+      goals: { where: { state: 'ACTIVE' }, orderBy: { createdAt: 'asc' }, include: { requirementLinks: true, activityLinks: true } },
       sources: { where: { state: { in: ['ACTIVE', 'TRASH'] } }, orderBy: { createdAt: 'desc' } },
-      requirements: { orderBy: { createdAt: 'desc' } },
+      requirements: { orderBy: { createdAt: 'desc' }, include: { goalLinks: true } },
+      profileEntries: { where: { state: 'ACTIVE' }, orderBy: { activityDate: 'desc' }, include: { goalLinks: true } },
       plans: {
         orderBy: { version: 'desc' }, take: 5,
         include: {
@@ -35,20 +36,34 @@ async function loadParticipantState(userId: string) {
 
 export async function stateFor(userId: string, load = loadParticipantState) {
   const participant = await load(userId);
-  if (!participant) return { goals: [], documents: [], trashedDocuments: [], requirements: [], plans: [] };
+  if (!participant) return { goals: [], documents: [], trashedDocuments: [], requirements: [], plans: [], progress: [] };
   return {
-    goals: participant.goals.map(({ id, title, isPriority }) => ({ id, title, isPriority })),
+    goals: participant.goals.map(({ id, title, isPriority, requirementLinks, activityLinks }) => ({
+      id, title, isPriority,
+      requirementIds: requirementLinks.map((link) => link.requirementId),
+      progressIds: activityLinks.map((link) => link.profileEntryId),
+    })),
     documents: participant.sources.filter((source) => source.state === 'ACTIVE').map(({ id, filename, mimeType, createdAt }) => ({
       id, filename, mimeType, createdAt,
     })),
     trashedDocuments: participant.sources.filter((source) => source.state === 'TRASH').map(({ id, filename, purgeAfter }) => ({
       id, filename, purgeAfter, restorable: Boolean(purgeAfter && purgeAfter > new Date()),
     })),
-    requirements: participant.requirements.map(({ id, sourceDocumentId, statement, status }) => ({
-      id, sourceDocumentId, statement, status,
+    requirements: participant.requirements.map(({ id, sourceDocumentId, statement, status, claimKind, goalLinks }) => ({
+      id, sourceDocumentId, statement, status, claimKind, goalIds: goalLinks.map((link) => link.goalId),
+    })),
+    progress: participant.profileEntries.filter((entry) => entry.kind === 'SELF_REPORTED_PROGRESS').map((entry) => ({
+      id: entry.id, wording: entry.wording, value: Number(entry.value), unit: entry.unit,
+      activityDate: entry.activityDate?.toISOString().slice(0, 10) ?? null,
+      evidenceStatus: 'SELF_REPORTED', goalIds: entry.goalLinks.map((link) => link.goalId),
     })),
     plans: participant.plans.map(({ id, version, status, content, approvedAt, planGoals, planRequirements }) => ({
       id, version, status, content, approvedAt,
+      goalIds: planGoals.map((link) => link.goalId),
+      requirements: planRequirements.map((link) => ({
+        id: link.requirementId, sourceFilename: link.requirement.sourceDocument.filename,
+        status: link.requirement.status,
+      })),
       goalId: planGoals[0]?.goalId ?? null,
       requirementId: planRequirements[0]?.requirementId ?? null,
       sourceFilename: planRequirements[0]?.requirement.sourceDocument.filename ?? null,
@@ -122,11 +137,15 @@ export async function emailTextFor(userId: string, sourceId: string) {
   return { filename: source.filename, text: body };
 }
 
-export async function selectRequirement(userId: string, sourceId: unknown, rawPassage: unknown, rawRequestId: unknown = randomUUID()) {
+export async function selectRequirement(userId: string, sourceId: unknown, rawPassage: unknown, rawRequestId: unknown = randomUUID(), rawClaimKind: unknown = 'REQUIREMENT') {
   if (typeof sourceId !== 'string' || typeof rawPassage !== 'string') {
     throw new JourneyError('Choose a document passage.', 400);
   }
   const passage = rawPassage.trim();
+  if (typeof rawClaimKind !== 'string' || !['REQUIREMENT', 'ENROLLMENT', 'INVITATION', 'OTHER'].includes(rawClaimKind)) {
+    throw new JourneyError('Choose what the document passage shows.', 400);
+  }
+  const claimKind = rawClaimKind as 'REQUIREMENT' | 'ENROLLMENT' | 'INVITATION' | 'OTHER';
   if (passage.length < 12 || passage.length > 1500) {
     throw new JourneyError('Select a passage between 12 and 1500 characters.', 400);
   }
@@ -137,7 +156,7 @@ export async function selectRequirement(userId: string, sourceId: unknown, rawPa
   });
   const existing = await findExisting();
   if (existing) {
-    requireMatchingRetry(existing.sourceDocumentId === sourceId && existing.statement === passage &&
+    requireMatchingRetry(existing.sourceDocumentId === sourceId && existing.statement === passage && existing.claimKind === claimKind &&
       existing.status !== 'CORRECTED' && existing.status !== 'SOURCE_REMOVED');
     return existing;
   }
@@ -150,13 +169,14 @@ export async function selectRequirement(userId: string, sourceId: unknown, rawPa
   const unclear = /\[[^\]]*(?:illegible|unclear|missing)[^\]]*\]/i.test(passage);
   return createOrReplay({
     findExisting,
-    matches: (saved) => saved.sourceDocumentId === source.id && saved.statement === passage &&
+    matches: (saved) => saved.sourceDocumentId === source.id && saved.statement === passage && saved.claimKind === claimKind &&
       saved.status !== 'CORRECTED' && saved.status !== 'SOURCE_REMOVED',
     create: () => db().requirement.create({
       data: {
         participantId: source.participantId,
         sourceDocumentId: source.id,
         statement: passage,
+        claimKind,
         requestId,
         status: unclear ? 'NEEDS_CLARIFICATION' : 'AWAITING_PARTICIPANT_REVIEW',
       },
@@ -184,7 +204,12 @@ export async function confirmRequirement(userId: string, requirementId: string) 
 }
 
 export async function draftPlan(userId: string, goalId: unknown, requirementId: unknown, rawRequestId: unknown = randomUUID()) {
-  if (typeof goalId !== 'string' || typeof requirementId !== 'string') {
+  const goalIds = typeof goalId === 'string' ? [goalId] : goalId;
+  const requirementIds = typeof requirementId === 'string' ? [requirementId] : requirementId;
+  if (!Array.isArray(goalIds) || !Array.isArray(requirementIds) ||
+      goalIds.length < 1 || goalIds.length > 5 || requirementIds.length < 1 || requirementIds.length > 5 ||
+      !goalIds.every((id) => typeof id === 'string') || !requirementIds.every((id) => typeof id === 'string') ||
+      new Set(goalIds).size !== goalIds.length || new Set(requirementIds).size !== requirementIds.length) {
     throw new JourneyError('Choose a goal and confirmed requirement.', 400);
   }
   const requestId = requireRequestId(rawRequestId);
@@ -195,21 +220,27 @@ export async function draftPlan(userId: string, goalId: unknown, requirementId: 
   });
   const existing = await findExisting();
   if (existing) {
-    requireMatchingRetry(existing.status === 'DRAFT' && existing.planGoals.some((link) => link.goalId === goalId) &&
-      existing.planRequirements.some((link) => link.requirementId === requirementId));
+    requireMatchingRetry(existing.status === 'DRAFT' && existing.planGoals.length === goalIds.length &&
+      existing.planRequirements.length === requirementIds.length &&
+      goalIds.every((id) => existing.planGoals.some((link) => link.goalId === id)) &&
+      requirementIds.every((id) => existing.planRequirements.some((link) => link.requirementId === id)));
     return existing;
   }
-  const [goal, requirement] = await Promise.all([
-    db().goal.findFirst({ where: { id: goalId, participantId: participant.id, state: 'ACTIVE' } }),
-    db().requirement.findFirst({
-      where: { id: requirementId, participantId: participant.id },
-      include: { sourceDocument: true },
+  const [goals, requirements] = await Promise.all([
+    db().goal.findMany({ where: { id: { in: goalIds }, participantId: participant.id, state: 'ACTIVE' } }),
+    db().requirement.findMany({
+      where: { id: { in: requirementIds }, participantId: participant.id },
+      include: { sourceDocument: true, goalLinks: true },
     }),
   ]);
-  if (!goal || !requirement) throw new JourneyError('Goal or requirement not found.', 404);
-  if (requirement.status !== 'PARTICIPANT_CONFIRMED' ||
-      requirement.sourceDocument.state !== 'ACTIVE') {
+  if (goals.length !== goalIds.length || requirements.length !== requirementIds.length) throw new JourneyError('Goal or requirement not found.', 404);
+  if (requirements.some((requirement) => requirement.status !== 'PARTICIPANT_CONFIRMED' ||
+      requirement.sourceDocument.state !== 'ACTIVE')) {
     throw new JourneyError('Review the source requirement before planning.', 409);
+  }
+  if (goalIds.length > 1 && requirements.some((requirement) =>
+    !requirement.goalLinks.some((link) => goalIds.includes(link.goalId)))) {
+    throw new JourneyError('Link each confirmed requirement to a selected goal before making a coordinated plan.', 409);
   }
   const last = await db().planVersion.findFirst({
     where: { participantId: participant.id }, orderBy: { version: 'desc' },
@@ -225,11 +256,23 @@ export async function draftPlan(userId: string, goalId: unknown, requirementId: 
     if (answer.questionKey === 'support') return [`Consider the support you requested: ${text}`];
     return [];
   });
+  if (goalIds.length + requirementIds.length + intakeSteps.length > 10) {
+    throw new JourneyError('Choose fewer goals or requirements for this plan so every step can be reviewed.', 400);
+  }
   return createOrReplay({
     findExisting,
-    matches: (saved) => saved.status === 'DRAFT' && saved.planGoals.some((link) => link.goalId === goal.id) &&
-      saved.planRequirements.some((link) => link.requirementId === requirement.id),
-    create: () => db().planVersion.create({
+    matches: (saved) => saved.status === 'DRAFT' && saved.planGoals.length === goalIds.length &&
+      saved.planRequirements.length === requirementIds.length &&
+      goalIds.every((id) => saved.planGoals.some((link) => link.goalId === id)) &&
+      requirementIds.every((id) => saved.planRequirements.some((link) => link.requirementId === id)),
+    create: () => db().$transaction(async (tx) => {
+      if (goalIds.length === 1) {
+        for (const id of requirementIds) await tx.goalRequirement.upsert({
+          where: { goalId_requirementId: { goalId: goalIds[0], requirementId: id } },
+          create: { goalId: goalIds[0], requirementId: id }, update: {},
+        });
+      }
+      return tx.planVersion.create({
       data: {
         participantId: participant.id,
         requestId,
@@ -237,17 +280,23 @@ export async function draftPlan(userId: string, goalId: unknown, requirementId: 
         status: 'DRAFT',
         content: {
           steps: [
-            `Choose a next action for your goal: ${goal.title}`,
-            `Review your documented requirement: ${requirement.statement}`,
+            ...goalIds.map((id) => `Choose a next action for your goal: ${goals.find((goal) => goal.id === id)?.title}`),
+            ...requirementIds.map((id) => {
+              const claim = requirements.find((requirement) => requirement.id === id)!;
+              const label = claim.claimKind === 'REQUIREMENT' ? 'documented requirement' :
+                claim.claimKind === 'ENROLLMENT' ? 'enrollment notice (not completion)' :
+                claim.claimKind === 'INVITATION' ? 'invitation (not employment)' : 'source passage';
+              return `Review your ${label}: ${claim.statement}`;
+            }),
             ...intakeSteps,
           ],
           intakeRefs: intake.map((answer) => ({ id: answer.id, updatedAt: answer.updatedAt.toISOString() })),
         },
-        planGoals: { create: { goalId: goal.id } },
-        planRequirements: { create: { requirementId: requirement.id } },
+        planGoals: { create: goalIds.map((id) => ({ goalId: id })) },
+        planRequirements: { create: requirementIds.map((id) => ({ requirementId: id })) },
       },
       include: { planGoals: true, planRequirements: true },
-    }),
+    }); }),
   });
 }
 

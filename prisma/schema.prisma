@@ -22,6 +22,13 @@ enum RequirementStatus {
   CORRECTED
 }
 
+enum SourceClaimKind {
+  REQUIREMENT
+  ENROLLMENT
+  INVITATION
+  OTHER
+}
+
 enum PlanStatus {
   DRAFT
   APPROVED
@@ -62,6 +69,8 @@ model Goal {
   participant    Participant     @relation(fields: [participantId], references: [id])
   planGoals      PlanGoal[]
   profileEntries ProfileEntry[]
+  requirementLinks GoalRequirement[]
+  activityLinks ProfileEntryGoal[]
 
   @@index([participantId, state])
   @@unique([participantId, requestId])
@@ -93,6 +102,7 @@ model Requirement {
   requestId             String?           @db.Uuid
   sourceDocumentId      String            @db.Uuid
   statement             String?
+  claimKind             SourceClaimKind   @default(REQUIREMENT)
   status                RequirementStatus @default(AWAITING_PARTICIPANT_REVIEW)
   replacesRequirementId String?           @db.Uuid
   participantReviewedAt DateTime?
@@ -103,6 +113,7 @@ model Requirement {
   replaces              Requirement?      @relation("RequirementCorrections", fields: [replacesRequirementId], references: [id])
   corrections           Requirement[]     @relation("RequirementCorrections")
   planRequirements      PlanRequirement[]
+  goalLinks             GoalRequirement[]
 
   @@index([participantId, status])
   @@index([sourceDocumentId])
@@ -148,6 +159,26 @@ model PlanRequirement {
   @@id([planVersionId, requirementId])
 }
 
+model GoalRequirement {
+  goalId        String      @db.Uuid
+  requirementId String      @db.Uuid
+  goal          Goal        @relation(fields: [goalId], references: [id], onDelete: Cascade)
+  requirement   Requirement @relation(fields: [requirementId], references: [id], onDelete: Cascade)
+
+  @@id([goalId, requirementId])
+  @@index([requirementId])
+}
+
+model ProfileEntryGoal {
+  profileEntryId String       @db.Uuid
+  goalId         String       @db.Uuid
+  profileEntry   ProfileEntry @relation(fields: [profileEntryId], references: [id], onDelete: Cascade)
+  goal           Goal         @relation(fields: [goalId], references: [id], onDelete: Cascade)
+
+  @@id([profileEntryId, goalId])
+  @@index([goalId])
+}
+
 model IntakeAnswer {
   id            String      @id @default(uuid()) @db.Uuid
   participantId String      @db.Uuid
@@ -165,6 +196,7 @@ model IntakeAnswer {
 model ProfileEntry {
   id            String           @id @default(uuid()) @db.Uuid
   participantId String           @db.Uuid
+  requestId     String?          @db.Uuid
   goalId        String?          @db.Uuid
   kind          ProfileEntryKind
   wording       String?
@@ -178,8 +210,10 @@ model ProfileEntry {
   updatedAt     DateTime         @updatedAt
   participant   Participant      @relation(fields: [participantId], references: [id])
   goal          Goal?            @relation(fields: [goalId], references: [id], onDelete: SetNull)
+  goalLinks     ProfileEntryGoal[]
 
   @@index([participantId, state])
+  @@unique([participantId, requestId])
 }
 
 // Keep only IDs, action names, and timestamps here. Free-text answers belong

@@ -14,6 +14,10 @@ Run `npx prisma validate` and `npx prisma generate` after changing the schema. `
 
 Testing includes `npm run lint`, `npm run test:unit`, and `npm run test:browser` (desktop and mobile Edge). `npm test` runs those checks, the build, and the isolated fictional journey in sequence. The browser suite covers signed-out behavior, mocked failure responses, and fictional intake/document transitions; one signed-in fictional floor journey was run manually. A repeatable authenticated two-account browser suite, actual service outages, PDF/DOCX extraction, full Guide/Profile and download behavior, scheduled purge, and backup restore proof remain open. Run the journey only with the isolated branch and private Development store; missing or incorrect test credentials must fail the gate rather than be treated as a pass. The [Day 5 matrix](../outputs/Day5_Virtual_Caseworker_Floor_Test_List.md) tracks passed and open edge cases.
 
+For a repeatable pre-approval gate, run `pwsh -NoProfile -File scripts/Verify-App.ps1`. It checks existing test hashes before and after, then runs lint, unit checks, the production build, desktop and phone screenshots and layout checks, browser integration checks, and the isolated fictional service journey. Screenshots are saved under `verification-artifacts/` and ignored by Git. Fix app code when an existing test fails; never weaken an existing test to pass this gate.
+
+The coordinated-goals slice now adds a participant view for several goals, one chosen priority, document passages linked to the relevant goals, one self-reported activity linked to multiple goals, and a single participant-approved plan spanning selected goals and source passages. Passages retain their stated claim type, so enrollment remains distinct from course completion and an invitation remains distinct from employment. `npm run test:coordination` exercises a four-goal fictional Neon/private-Blob journey and cleans up its records. The full verifier also captures `coordination-desktop.png` and `coordination-phone.png` and runs the new desktop/phone browser interaction check. Whole-goal Trash, starting-point/target tracking, the Guide, and the PTK participant trial are still open; this slice is not full PRD acceptance.
+
 ## Dependencies for the next page build
 
 - **Local code and checks:** Node.js/npm, the committed `package-lock.json`, Next.js, Clerk, Prisma/Neon, Vercel Blob, and Playwright are the current dependencies. Use `npm ci` in a new worktree and run the checks relevant to the changed page. No CRM, email/MCP connector, course platform, ride provider, or new package is required to build the first-version pages.
@@ -37,8 +41,10 @@ From this folder in PowerShell:
 
 ```powershell
 .\scripts\Run-Dev-Team.ps1 -CheckOnly
-.\scripts\Run-Dev-Team.ps1 -Goal 'Build the next approved demo-floor slice with fictional data.'
-.\scripts\Run-Dev-Team.ps1 -Goal 'Build the next approved demo-floor slice with fictional data.' -MaxCycles 2
+.\scripts\Run-Dev-Team.ps1 -Goal 'Build the next approved demo-floor slice with fictional data.' -PrdRefs 'Product-owner-approved demo floor' -CheckOnly
+.\scripts\Run-Dev-Team.ps1 -Goal 'Build the next approved demo-floor slice with fictional data.' -PrdRefs 'Product-owner-approved demo floor' -MaxCycles 2
 ```
 
 The project must have a clean Git commit before a full run. The launcher copies fixed PRD, decision-log, Development Guide, Development Profile, Day 4, Day 5, and governance snapshots into the run folder. It checks changed paths against each role and checks that each report names the governing documents and relevant skills. [Repository agent instructions](AGENTS.md) and [team governance](governance/TEAM_GOVERNANCE.md) regulate the roles. These checks do not prove an agent understood or followed a document; QA and the senior review behavior and evidence, and a human should review the integration branch before merging it into `main` or deploying it. A full run starts multiple Codex sessions and can take time and usage.
+
+Each team run requires a bounded goal and PRD references that appear in the document. Its context manifest estimates the reading budget; agents read the core rules and relevant sections, leaving prompt logs, transcripts, old outputs, and secrets out of working context. Test hashes protect existing cases across specialist and integration worktrees. The installed Codex, Vercel, Neon, and Postman command line tools cover this local build and fictional testing workflow; no additional MCP connection is needed now. Reassess integrations for a later approved service feature.

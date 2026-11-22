@@ -7,5 +7,6 @@ generated/
 .next-turbopack/
 playwright-report/
 test-results/
+verification-artifacts/
 *.tsbuildinfo
 .neon
