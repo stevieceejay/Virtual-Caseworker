@@ -278,6 +278,10 @@ export async function purgeExpiredDocuments(now = new Date()) {
       await tx.sourceDocument.update({ where: { id: source.id, state: 'TRASH' }, data: {
         state: 'PURGED', filename: null, mimeType: null, blobPath: null, contentHash: null,
       } });
+      await tx.changeEvent.create({ data: {
+        participantId: source.participantId, entityKind: 'source', entityId: source.id,
+        action: 'purged', expiresAt: new Date(now.getTime() + 90 * 24 * 60 * 60 * 1000),
+      } });
     });
   }
   return expired.length;
