@@ -84,6 +84,7 @@ try {
     Invoke-Gate 'browser integration tests' { & (Join-Path $project 'node_modules\.bin\playwright.cmd') test }
     Invoke-Gate 'fictional service journey' { npm run test:journey }
     Invoke-Gate 'four-goal fictional coordination journey' { npm run test:coordination }
+    Invoke-Gate 'fictional whole-goal Trash journey' { npm run test:goal-trash }
     Assert-UnchangedTests $before
     Write-Output 'PASS: existing test files remained unchanged.'
     Write-Output 'PASS: compile, unit, browser, visual, and fictional service gates. This does not imply unbuilt PRD features are complete.'

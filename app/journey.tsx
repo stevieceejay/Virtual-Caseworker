@@ -5,12 +5,13 @@ import GoalChooser from './goal-chooser';
 import Intake from './intake';
 
 type Goal = { id: string; title: string; isPriority?: boolean; requirementIds?: string[]; progressIds?: string[] };
+type TrashedGoal = { id: string; title: string; purgeAfter: string; restorable: boolean; linkedProgressCount: number };
 type Document = { id: string; filename: string };
 type TrashedDocument = { id: string; filename: string; purgeAfter: string; restorable?: boolean };
 type Requirement = { id: string; sourceDocumentId: string; statement: string; status: string; claimKind?: 'REQUIREMENT' | 'ENROLLMENT' | 'INVITATION' | 'OTHER'; goalIds?: string[] };
 type Progress = { id: string; wording: string; value: number; unit: string; activityDate: string; evidenceStatus: string; goalIds: string[] };
 type Plan = { id: string; version: number; status: string; content: { steps?: string[] }; goalId?: string | null; goalIds?: string[]; requirementId?: string | null; sourceFilename?: string | null; requirements?: { id: string; sourceFilename: string; status: string }[] };
-type State = { goals: Goal[]; documents: Document[]; trashedDocuments: TrashedDocument[]; requirements: Requirement[]; plans: Plan[]; progress?: Progress[] };
+type State = { goals: Goal[]; trashedGoals?: TrashedGoal[]; documents: Document[]; trashedDocuments: TrashedDocument[]; requirements: Requirement[]; plans: Plan[]; progress?: Progress[] };
 type Feedback = { kind: 'success' | 'warning' | 'error'; text: string };
 
 const empty: State = { goals: [], documents: [], trashedDocuments: [], requirements: [], plans: [] };
@@ -52,6 +53,8 @@ export default function Journey() {
   const [linkRequirementId, setLinkRequirementId] = useState('');
   const [planGoalIds, setPlanGoalIds] = useState<string[]>([]);
   const [planRequirementIds, setPlanRequirementIds] = useState<string[]>([]);
+  const [deletingGoalId, setDeletingGoalId] = useState('');
+  const [replacementPriorityId, setReplacementPriorityId] = useState('');
   const [feedback, setFeedback] = useState<Feedback | null>(null);
   const [busy, setBusy] = useState(false);
   const sourceRef = useRef<HTMLTextAreaElement>(null);
@@ -69,7 +72,10 @@ export default function Journey() {
     setState(next);
     const currentPlan = next.plans.find((plan) => plan.status === 'DRAFT') || next.plans.find((plan) => plan.status === 'APPROVED');
     const planGoal = next.goals.find((goal) => goal.id === currentPlan?.goalId);
-    setGoalId((current) => current || planGoal?.id || next.goals[0]?.id || '');
+    setGoalId((current) => next.goals.some((goal) => goal.id === current) ? current : planGoal?.id || next.goals[0]?.id || '');
+    setProgressGoalIds((current) => current.filter((id) => next.goals.some((goal) => goal.id === id)));
+    setPlanGoalIds((current) => current.filter((id) => next.goals.some((goal) => goal.id === id)));
+    setLinkGoalId((current) => next.goals.some((goal) => goal.id === current) ? current : '');
     setRequirementId((current) => current || next.requirements.find((r) => r.status === 'PARTICIPANT_CONFIRMED')?.id || '');
     const draft = next.plans.find((p) => p.status === 'DRAFT');
     if (draft) { setDraftId(draft.id); setSteps(draft.content.steps || []); }
@@ -161,6 +167,17 @@ export default function Journey() {
               {progress.length ? <ul>{progress.map((entry) => <li key={entry.id}>{entry.wording} · {entry.value} {entry.unit} <small>{entry.activityDate} · Self-reported; also linked to {entry.goalIds.length} goal{entry.goalIds.length === 1 ? '' : 's'}</small></li>)}</ul> : <p className="hint">No progress recorded for this goal yet.</p>}
               <h4>Plan and next action</h4>
               {plans.length ? <p>Version {plans[0].version}: {plans[0].status.replaceAll('_', ' ').toLowerCase()}. Review this goal’s actions in the plan below.</p> : <p className="hint">Choose a next step. No plan has been approved for this goal.</p>}
+              {deletingGoalId !== goal.id ? <button type="button" className="goal-trash-open" disabled={busy} onClick={() => { setDeletingGoalId(goal.id); setReplacementPriorityId(''); }}>Move goal to Trash</button> : <div className="goal-trash-confirm">
+                <h4>Review before moving this goal</h4>
+                <p><strong>{goal.title}</strong> will leave your active goals for 30 days. You can restore it during that time.</p>
+                <p>{progress.length} linked progress {progress.length === 1 ? 'entry stays' : 'entries stay'} in your overall profile. {plans.length ? `${plans.length} related plan version${plans.length === 1 ? '' : 's'} will need review and will no longer be active.` : 'No plan uses this goal.'} Source documents and their passages stay in your record.</p>
+                {goal.isPriority && <><label htmlFor={`replacement-${goal.id}`}>New priority, if you want one</label><select id={`replacement-${goal.id}`} value={replacementPriorityId} onChange={(event) => setReplacementPriorityId(event.target.value)}><option value="">Leave priority unset</option>{state.goals.filter((item) => item.id !== goal.id).map((item) => <option key={item.id} value={item.id}>{item.title}</option>)}</select></>}
+                <div className="goal-trash-actions"><button type="button" disabled={busy} onClick={() => void run(async () => {
+                  await requestJson(`/api/goals/${goal.id}/trash`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ replacementPriorityId: goal.isPriority && replacementPriorityId ? replacementPriorityId : null }) });
+                  setDeletingGoalId(''); setReplacementPriorityId('');
+                  if (!await refreshAfterSave()) return 'Goal moved to Trash, but the view could not reload. Please refresh before trying again.';
+                }, 'Goal moved to Trash. Linked progress remains in your profile; affected plans need review.')}>Confirm moving goal to Trash</button><button type="button" className="secondary" disabled={busy} onClick={() => { setDeletingGoalId(''); setReplacementPriorityId(''); }}>Cancel</button></div>
+              </div>}
             </article>;
           })}
         </div>
@@ -188,6 +205,16 @@ export default function Journey() {
           <fieldset><legend>Goals this activity supports</legend>{state.goals.map((goal) => <label className="coordination-check" key={goal.id}><input type="checkbox" checked={progressGoalIds.includes(goal.id)} onChange={() => setProgressGoalIds((ids) => toggleId(ids, goal.id))} />{goal.title}</label>)}</fieldset>
           <button disabled={busy || progressGoalIds.length === 0}>Save self-reported activity</button>
         </form>
+      </section>}
+
+      {((state.trashedGoals?.length ?? 0) > 0 || (state.progress?.length ?? 0) > 0) && <section className="card" aria-labelledby="profile-history-title">
+        <h2 id="profile-history-title">Your overall development record</h2>
+        <p>Recorded activities remain here when a linked goal moves to Trash. They keep their original self-reported label.</p>
+        {(state.progress ?? []).length > 0 && <div className="saved-list"><h3>Progress history</h3>{(state.progress ?? []).map((entry) => <div className="item" key={entry.id}><p>{entry.wording} · {entry.value} {entry.unit}</p><small>{entry.activityDate} · Self-reported · Linked to {entry.goalIds.filter((id) => state.goals.some((goal) => goal.id === id)).length} active goal{entry.goalIds.filter((id) => state.goals.some((goal) => goal.id === id)).length === 1 ? '' : 's'}</small></div>)}</div>}
+        {(state.trashedGoals ?? []).length > 0 && <div className="saved-list"><h3>Goal Trash</h3>{(state.trashedGoals ?? []).map((goal) => <div className="item" key={goal.id}><p>{goal.title}</p><small>{goal.restorable ? `Restorable until ${new Date(goal.purgeAfter).toLocaleDateString()}` : 'Restore period ended; awaiting removal'} · {goal.linkedProgressCount} linked progress {goal.linkedProgressCount === 1 ? 'entry' : 'entries'} retained in your profile</small><button type="button" className="secondary" disabled={busy || !goal.restorable} onClick={() => void run(async () => {
+          await requestJson(`/api/goals/${goal.id}/restore`, { method: 'POST' });
+          if (!await refreshAfterSave()) return 'Goal restored, but the view could not reload. Please refresh.';
+        }, 'Goal restored. Choose a priority if desired; old plans still need review.')}>Restore goal</button></div>)}</div>}
       </section>}
 
       <section className="card" aria-labelledby="document-title">

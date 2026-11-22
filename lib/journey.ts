@@ -19,7 +19,7 @@ async function loadParticipantState(userId: string) {
   return db().participant.findUnique({
     where: { clerkUserId: userId },
     include: {
-      goals: { where: { state: 'ACTIVE' }, orderBy: { createdAt: 'asc' }, include: { requirementLinks: true, activityLinks: true } },
+      goals: { where: { state: { in: ['ACTIVE', 'TRASH'] } }, orderBy: { createdAt: 'asc' }, include: { requirementLinks: true, activityLinks: true } },
       sources: { where: { state: { in: ['ACTIVE', 'TRASH'] } }, orderBy: { createdAt: 'desc' } },
       requirements: { orderBy: { createdAt: 'desc' }, include: { goalLinks: true } },
       profileEntries: { where: { state: 'ACTIVE' }, orderBy: { activityDate: 'desc' }, include: { goalLinks: true } },
@@ -36,12 +36,16 @@ async function loadParticipantState(userId: string) {
 
 export async function stateFor(userId: string, load = loadParticipantState) {
   const participant = await load(userId);
-  if (!participant) return { goals: [], documents: [], trashedDocuments: [], requirements: [], plans: [], progress: [] };
+  if (!participant) return { goals: [], trashedGoals: [], documents: [], trashedDocuments: [], requirements: [], plans: [], progress: [] };
   return {
-    goals: participant.goals.map(({ id, title, isPriority, requirementLinks, activityLinks }) => ({
+    goals: participant.goals.filter((goal) => goal.state === 'ACTIVE').map(({ id, title, isPriority, requirementLinks, activityLinks }) => ({
       id, title, isPriority,
       requirementIds: requirementLinks.map((link) => link.requirementId),
       progressIds: activityLinks.map((link) => link.profileEntryId),
+    })),
+    trashedGoals: participant.goals.filter((goal) => goal.state === 'TRASH').map(({ id, title, purgeAfter, activityLinks }) => ({
+      id, title, purgeAfter, restorable: Boolean(purgeAfter && purgeAfter > new Date()),
+      linkedProgressCount: activityLinks.length,
     })),
     documents: participant.sources.filter((source) => source.state === 'ACTIVE').map(({ id, filename, mimeType, createdAt }) => ({
       id, filename, mimeType, createdAt,

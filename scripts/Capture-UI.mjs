@@ -116,6 +116,21 @@ try {
       throw new Error(`${name} coordinated-goal layout or browser problem: ${JSON.stringify({ goalLayout, goalErrors, goalScreenshot })}`);
     }
     console.log(`VISUAL PASS coordinated goals ${name}: no horizontal overflow, clipped control, overlapping controls, or browser errors. ${goalScreenshot}`);
+    const trashCard = goalPage.locator('.goal-map-card').filter({ hasText: 'Complete fictional probation steps' });
+    await trashCard.getByRole('button', { name: 'Move goal to Trash' }).click();
+    const trashScreenshot = path.join(outputDirectory, `goal-trash-review-${name}.png`);
+    await trashCard.screenshot({ path: trashScreenshot });
+    const trashLayout = await goalPage.evaluate(() => {
+      const panel = document.querySelector('.goal-trash-confirm');
+      if (!panel) return { missing: true };
+      const controls = [...panel.querySelectorAll('button, select')];
+      return { missing: false, documentWidth: document.documentElement.scrollWidth, viewportWidth: window.innerWidth,
+        clipped: controls.filter((element) => { const rect = element.getBoundingClientRect(); return rect.left < -1 || rect.right > window.innerWidth + 1; }).map((element) => element.textContent?.trim() || element.tagName) };
+    });
+    if (trashLayout.missing || trashLayout.documentWidth > trashLayout.viewportWidth + 1 || trashLayout.clipped?.length || goalErrors.length) {
+      throw new Error(`${name} goal Trash review layout or browser problem: ${JSON.stringify({ trashLayout, goalErrors, trashScreenshot })}`);
+    }
+    console.log(`VISUAL PASS goal Trash review ${name}: visible confirmation, no clipped controls or browser errors. ${trashScreenshot}`);
     await goalPage.close();
   }
 } finally {

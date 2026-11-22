@@ -50,6 +50,12 @@ button.secondary { background: #e7f1f2; color: #124c51; border: 1px solid #a9cbd
 .goal-map-card ul { padding-left: 1.2rem; margin: .4rem 0; }
 .goal-map-card li { margin: .6rem 0; overflow-wrap: anywhere; }
 .goal-map-card small { display: block; color: #53636c; line-height: 1.4; }
+.goal-trash-open { margin-top: 1rem; background: transparent; border: 1px solid #bda6aa; color: #783343; }
+.goal-trash-open:hover { background: #f9eeee; color: #5f2836; }
+.goal-trash-confirm { margin-top: 1rem; padding: 1rem; border: 1px solid #bda6aa; border-radius: 8px; background: #fff7f6; }
+.goal-trash-confirm h4 { margin-top: 0; }
+.goal-trash-confirm p { margin: .55rem 0; }
+.goal-trash-actions { display: flex; flex-wrap: wrap; gap: .6rem; margin-top: 1rem; }
 .coordination-form { border-top: 1px solid #d9e1df; margin-top: 1.5rem; padding-top: 1.25rem; }
 .coordination-form > p { color: #53636c; }
 .coordination-fields { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .8rem; margin: .9rem 0; }
