@@ -11,7 +11,7 @@
     "test:vitest": "vitest",
     "test:vitest:run": "vitest run",
     "test:browser": "npm run build && playwright test",
-    "test": "npm run lint && npm run test:unit && npm run test:browser && npm run test:journey && npm run test:coordination && npm run test:goal-trash && npm run test:restore-audit && npm run test:journal && npm run test:source-clarification && npm run test:human-reading && npm run test:directory-check && npm run test:source-suggestions",
+    "test": "npm run lint && npm run test:unit && npm run test:vitest:run && npm run test:browser && npm run test:journey && npm run test:coordination && npm run test:goal-trash && npm run test:restore-audit && npm run test:journal && npm run test:source-clarification && npm run test:human-reading && npm run test:directory-check && npm run test:source-suggestions",
     "start": "next start",
     "db:generate": "prisma generate",
     "test:storage": "node scripts/Smoke-Test-Storage.ts",
