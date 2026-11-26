@@ -1,7 +1,14 @@
+import { JourneyError } from './error.ts';
+
 export function sourcePassageStatus(
-  _sourceText: string,
-  _passage: string,
-  _sourceNeedsClarification: boolean,
+  sourceText: string,
+  passage: string,
+  sourceNeedsClarification: boolean,
 ): 'NEEDS_CLARIFICATION' | 'AWAITING_PARTICIPANT_REVIEW' {
-  throw new Error('not built yet');
+  const normalized = (value: string) => value.replace(/\s+/g, ' ').trim();
+  if (!normalized(sourceText).includes(normalized(passage))) {
+    throw new JourneyError('The selected wording must appear in the uploaded document.', 422);
+  }
+  const unreadable = /\[[^\]]*(?:illegible|unclear|missing)[^\]]*\]/i.test(passage);
+  return sourceNeedsClarification || unreadable ? 'NEEDS_CLARIFICATION' : 'AWAITING_PARTICIPANT_REVIEW';
 }
