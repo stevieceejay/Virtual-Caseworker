@@ -5,7 +5,8 @@ const day = 24 * 60 * 60 * 1000;
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const removedMarker = '[Goal wording removed after deletion]';
 
-export async function trashGoal(userId: string, goalId: string, replacementPriorityId: unknown = null) {
+export async function trashGoal(userId: string, goalId: string, replacementPriorityId: unknown = null,
+  journalEventId?: string) {
   if (!uuid.test(goalId) || (replacementPriorityId !== null &&
       (typeof replacementPriorityId !== 'string' || !uuid.test(replacementPriorityId)))) {
     throw new JourneyError('Choose a valid goal and replacement priority.', 400);
@@ -36,6 +37,7 @@ export async function trashGoal(userId: string, goalId: string, replacementPrior
       id: { in: linkedPlans.map((link) => link.planVersionId) }, status: { in: ['APPROVED', 'DRAFT'] },
     }, data: { status: 'NEEDS_REVIEW' } });
     await tx.changeEvent.create({ data: {
+      ...(journalEventId ? { id: journalEventId } : {}),
       participantId: goal.participantId, entityKind: 'goal', entityId: goal.id,
       action: 'trashed', expiresAt: new Date(purgeAfter.getTime() + 90 * day),
     } });
@@ -43,7 +45,7 @@ export async function trashGoal(userId: string, goalId: string, replacementPrior
   });
 }
 
-export async function restoreGoal(userId: string, goalId: string) {
+export async function restoreGoal(userId: string, goalId: string, journalEventId?: string) {
   if (!uuid.test(goalId)) throw new JourneyError('Choose a valid goal.', 400);
   return db().$transaction(async (tx) => {
     const goal = await tx.goal.findFirst({ where: { id: goalId, participant: { clerkUserId: userId } } });
@@ -60,6 +62,7 @@ export async function restoreGoal(userId: string, goalId: string) {
       participantId: goal.participantId, entityKind: 'goal', entityId: goal.id, action: 'trashed',
     }, data: { expiresAt: new Date(now.getTime() + 90 * day) } });
     await tx.changeEvent.create({ data: {
+      ...(journalEventId ? { id: journalEventId } : {}),
       participantId: goal.participantId, entityKind: 'goal', entityId: goal.id,
       action: 'restored', expiresAt: new Date(now.getTime() + 90 * day),
     } });
@@ -74,10 +77,12 @@ function redactDerivedContent(value: unknown, title: string): unknown {
   return value;
 }
 
-export async function purgeExpiredGoals(now = new Date()) {
-  const expired = await db().goal.findMany({ where: { state: 'TRASH', purgeAfter: { lte: now } }, select: { id: true } });
+export async function purgeExpiredGoals(now = new Date(),
+  prepare?: (participantId: string, id: string) => Promise<string | undefined>) {
+  const expired = await db().goal.findMany({ where: { state: 'TRASH', purgeAfter: { lte: now } }, select: { id: true, participantId: true } });
   let count = 0;
-  for (const { id } of expired) {
+  for (const { id, participantId } of expired) {
+    const journalEventId = await prepare?.(participantId, id);
     const purged = await db().$transaction(async (tx) => {
       const goal = await tx.goal.findFirst({ where: { id, state: 'TRASH', purgeAfter: { lte: now } } });
       if (!goal) return false;
@@ -93,10 +98,11 @@ export async function purgeExpiredGoals(now = new Date()) {
       await tx.goalRequirement.deleteMany({ where: { goalId: id } });
       await tx.profileEntry.updateMany({ where: { goalId: id }, data: { goalId: null } });
       const changed = await tx.goal.updateMany({ where: { id, state: 'TRASH', purgeAfter: { lte: now } }, data: {
-        state: 'PURGED', title: null, isPriority: false,
+        state: 'PURGED', title: null, pathType: null, pathAnswers: {}, isPriority: false,
       } });
       if (changed.count !== 1) throw new JourneyError('This goal changed during removal. Retry cleanup.', 409);
       await tx.changeEvent.create({ data: {
+        ...(journalEventId ? { id: journalEventId } : {}),
         participantId: goal.participantId, entityKind: 'goal', entityId: id,
         action: 'purged', expiresAt: new Date(Math.max(goal.purgeAfter!.getTime(), now.getTime()) + 90 * day),
       } });

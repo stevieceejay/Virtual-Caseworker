@@ -1,0 +1,10 @@
+.env*
+.neon
+.vercel/
+test-results/
+playwright-report/
+verification-artifacts/
+tests/
+scripts/
+.npm-cache/
+team-runs/

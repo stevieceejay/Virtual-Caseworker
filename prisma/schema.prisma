@@ -29,6 +29,20 @@ enum SourceClaimKind {
   OTHER
 }
 
+enum ReadingReviewStatus {
+  LEGACY
+  FAMILIAR_CLEAR
+  HUMAN_REVIEW_PENDING
+  HUMAN_REVIEWED
+  HUMAN_REVIEW_REJECTED
+}
+
+enum DirectoryCheckResult {
+  MATCH
+  MISMATCH
+  NOT_PUBLICLY_CHECKABLE
+}
+
 enum PlanStatus {
   DRAFT
   APPROVED
@@ -60,6 +74,8 @@ model Goal {
   participantId  String          @db.Uuid
   requestId      String?         @db.Uuid
   title          String?
+  pathType       String?         @db.VarChar(40)
+  pathAnswers    Json?
   isPriority     Boolean         @default(false)
   state          RecordState     @default(ACTIVE)
   deletedAt      DateTime?
@@ -85,6 +101,24 @@ model SourceDocument {
   mimeType      String?
   blobPath      String?       @unique
   state         RecordState   @default(ACTIVE)
+  clarificationRequestedAt DateTime?
+  clarificationNote String? @db.VarChar(500)
+  readingReviewStatus ReadingReviewStatus @default(LEGACY)
+  readingRouteReason String? @db.VarChar(300)
+  readingReferenceId String? @db.VarChar(100)
+  reviewedText String? @db.Text
+  readingReviewedAt DateTime?
+  readingReviewerId String? @db.VarChar(200)
+  readingReviewReason String? @db.VarChar(500)
+  readingReviewConsentAt DateTime?
+  directoryCheckResult DirectoryCheckResult?
+  directoryId String? @db.VarChar(60)
+  directoryClaimedIssuer String? @db.VarChar(160)
+  directoryClaimedOfficial String? @db.VarChar(160)
+  directoryDocumentDate DateTime?
+  directoryCheckNote String? @db.VarChar(500)
+  directoryCheckedAt DateTime?
+  directoryReviewerId String? @db.VarChar(200)
   deletedAt     DateTime?
   purgeAfter    DateTime?
   createdAt     DateTime      @default(now())

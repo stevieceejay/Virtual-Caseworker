@@ -8,7 +8,9 @@ export async function GET(
 ) {
   try {
     const userId = await signedInUserId();
-    return NextResponse.json(await emailTextFor(userId, (await params).id));
+    return NextResponse.json(await emailTextFor(userId, (await params).id), {
+      headers: { 'Cache-Control': 'private, no-store' },
+    });
   } catch (error) {
     return responseForError(error, 'Document could not be opened. Please try again.');
   }

@@ -1,0 +1,1 @@
+ALTER TABLE "Goal" ADD COLUMN "pathType" VARCHAR(40), ADD COLUMN "pathAnswers" JSONB;

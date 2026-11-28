@@ -3,8 +3,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import GoalChooser from './goal-chooser';
 import Intake from './intake';
+import SupervisionIntake, { type IntakeState as GuidedIntakeState } from './supervision-intake';
+import { formatParticipantRecord } from '../lib/participant-record';
+import GoalPathForm from './goal-path-form';
+import Link from 'next/link';
 
-type Goal = { id: string; title: string; isPriority?: boolean; requirementIds?: string[]; progressIds?: string[] };
+type Goal = { id: string; title: string; isPriority?: boolean; pathType?: string | null; pathAnswers?: Record<string, string> | null; requirementIds?: string[]; progressIds?: string[] };
 type TrashedGoal = { id: string; title: string; purgeAfter: string; restorable: boolean; linkedProgressCount: number };
 type Document = { id: string; filename: string };
 type TrashedDocument = { id: string; filename: string; purgeAfter: string; restorable?: boolean };
@@ -31,7 +35,10 @@ async function fileSignature(file: File): Promise<string> {
   return `${file.name}:${Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, '0')).join('')}`;
 }
 
-export default function Journey() {
+export default function Journey({ showLegacyProfile = false }: { showLegacyProfile?: boolean }) {
+  const [guidedIntake, setGuidedIntake] = useState<GuidedIntakeState | null>(null);
+  const [guidedIntakeLoaded, setGuidedIntakeLoaded] = useState(false);
+  const [guidedDone, setGuidedDone] = useState(false);
   const [state, setState] = useState<State>(empty);
   const [goalTitle, setGoalTitle] = useState('');
   const [goalId, setGoalId] = useState('');
@@ -57,6 +64,10 @@ export default function Journey() {
   const [replacementPriorityId, setReplacementPriorityId] = useState('');
   const [feedback, setFeedback] = useState<Feedback | null>(null);
   const [busy, setBusy] = useState(false);
+  const [recordGoalIds, setRecordGoalIds] = useState<string[]>([]);
+  const [recordProgressIds, setRecordProgressIds] = useState<string[]>([]);
+  const [recordDocumentIds, setRecordDocumentIds] = useState<string[]>([]);
+  const [recordPreview, setRecordPreview] = useState('');
   const sourceRef = useRef<HTMLTextAreaElement>(null);
   const pendingRequests = useRef(new Map<string, { signature: string; id: string }>());
 
@@ -70,6 +81,10 @@ export default function Journey() {
 
   const applyState = useCallback((next: State) => {
     setState(next);
+    setRecordPreview('');
+    setRecordGoalIds((ids) => ids.filter((id) => next.goals.some((goal) => goal.id === id)));
+    setRecordProgressIds((ids) => ids.filter((id) => next.progress?.some((entry) => entry.id === id)));
+    setRecordDocumentIds((ids) => ids.filter((id) => next.documents.some((document) => document.id === id)));
     const currentPlan = next.plans.find((plan) => plan.status === 'DRAFT') || next.plans.find((plan) => plan.status === 'APPROVED');
     const planGoal = next.goals.find((goal) => goal.id === currentPlan?.goalId);
     setGoalId((current) => next.goals.some((goal) => goal.id === current) ? current : planGoal?.id || next.goals[0]?.id || '');
@@ -84,10 +99,12 @@ export default function Journey() {
   async function refresh() {
     const next = await requestJson<State>('/api/state');
     applyState(next);
+    return next;
   }
 
   useEffect(() => {
     void requestJson<State>('/api/state').then(applyState).catch((caught) => setFeedback({ kind: 'error', text: caught.message }));
+    void requestJson<GuidedIntakeState>('/api/intake').then(setGuidedIntake).catch((caught) => setFeedback({ kind: 'error', text: caught.message })).finally(() => setGuidedIntakeLoaded(true));
   }, [applyState]);
 
   async function refreshAfterSave(): Promise<boolean> {
@@ -113,16 +130,52 @@ export default function Journey() {
     setDocumentText(result.text);
   }
 
+  async function prepareRecord(): Promise<string> {
+    if (!recordGoalIds.length && !recordProgressIds.length && !recordDocumentIds.length) {
+      throw new Error('Choose at least one item for your record.');
+    }
+    if (recordDocumentIds.length > 10) throw new Error('Choose up to 10 documents for one download.');
+    const latest = await requestJson<State>('/api/state');
+    if (recordGoalIds.some((id) => !latest.goals.some((goal) => goal.id === id)) ||
+        recordProgressIds.some((id) => !latest.progress?.some((entry) => entry.id === id)) ||
+        recordDocumentIds.some((id) => !latest.documents.some((document) => document.id === id))) {
+      applyState(latest);
+      throw new Error('Your selected records changed. Review your choices and preview again.');
+    }
+    const documents = await Promise.all(recordDocumentIds.map(async (id) => {
+      const item = latest.documents.find((document) => document.id === id)!;
+      const result = await requestJson<{ text: string }>(`/api/documents/${id}/text`);
+      return { id, filename: item.filename, text: result.text };
+    }));
+    if (documents.reduce((total, document) => total + document.text.length, 0) > 5_000_000) {
+      throw new Error('Selected documents are too large for one record. Choose fewer documents.');
+    }
+    return formatParticipantRecord({
+      date: new Date().toISOString().slice(0, 10),
+      goals: latest.goals.filter((goal) => recordGoalIds.includes(goal.id)),
+      progress: (latest.progress ?? []).filter((entry) => recordProgressIds.includes(entry.id)),
+      documents,
+      requirements: latest.requirements.filter((entry) => recordDocumentIds.includes(entry.sourceDocumentId)),
+    });
+  }
+
   const confirmed = state.requirements.filter((r) => r.status === 'PARTICIPANT_CONFIRMED');
   const approved = state.plans.find((p) => p.status === 'APPROVED');
   const trashedDocuments = state.trashedDocuments ?? [];
   const toggleId = (current: string[], id: string) => current.includes(id) ? current.filter((value) => value !== id) : [...current, id];
 
+  const hasGuidedQuestions = Boolean(guidedIntake?.answers.some((answer) => answer.key === 'supervision_type'));
+  const hasGuidedAnswer = Boolean(guidedIntake?.answers.find((answer) => answer.key === 'supervision_type')?.text);
+  if (!guidedIntakeLoaded) return <p className="intake-loading">Preparing your workspace…</p>;
+  if (hasGuidedQuestions && !guidedDone && !(guidedIntake?.confirmed && hasGuidedAnswer)) {
+    return <div className="journey"><SupervisionIntake initial={guidedIntake!} onComplete={() => { setGuidedDone(true); void refresh(); }} /></div>;
+  }
+
   return (
     <div className="journey">
       {feedback && <p className={feedback.kind} role={feedback.kind === 'error' ? 'alert' : 'status'}>{feedback.text}</p>}
 
-      <Intake />
+      {!hasGuidedQuestions && <Intake />}
 
       <section className="card goal-start" aria-labelledby="goal-title">
         <p className="section-kicker">Step 1 · Start where you are</p>
@@ -145,6 +198,8 @@ export default function Journey() {
         </form>
         {state.goals.length > 0 && <div className="saved-list"><label htmlFor="saved-goal">Goal for this plan</label><select id="saved-goal" value={goalId} onChange={(event) => setGoalId(event.target.value)}>{state.goals.map((goal) => <option key={goal.id} value={goal.id}>{goal.title}</option>)}</select></div>}
       </section>
+
+      {state.goals.some((goal) => goal.id === goalId) && <GoalPathForm key={`${goalId}:${state.goals.find((goal) => goal.id === goalId)?.pathType ?? ''}`} goal={state.goals.find((goal) => goal.id === goalId)!} intakeAnswers={guidedIntake?.answers ?? []} documents={state.documents} requirements={state.requirements} onSaved={(saved) => setState((current) => ({ ...current, goals: current.goals.map((item) => item.id === saved.id ? { ...item, pathType: saved.pathType, pathAnswers: saved.pathAnswers } : item) }))} />}
 
       {state.goals.length > 0 && <section className="card coordination" aria-labelledby="coordination-title">
         <p className="section-kicker">Your connected path</p>
@@ -207,7 +262,8 @@ export default function Journey() {
         </form>
       </section>}
 
-      {((state.trashedGoals?.length ?? 0) > 0 || (state.progress?.length ?? 0) > 0) && <section className="card" aria-labelledby="profile-history-title">
+      {!showLegacyProfile && <section className="card" aria-labelledby="profile-link-title"><p className="section-kicker">Your record, in one place</p><h2 id="profile-link-title">Your participant profile</h2><p>See your goals, starting answers, uploaded sources, and progress together on your private profile page.</p><Link href="/profile">Open my profile</Link></section>}
+      {showLegacyProfile && ((state.trashedGoals?.length ?? 0) > 0 || (state.progress?.length ?? 0) > 0) && <section className="card" aria-labelledby="profile-history-title">
         <h2 id="profile-history-title">Your overall development record</h2>
         <p>Recorded activities remain here when a linked goal moves to Trash. They keep their original self-reported label.</p>
         {(state.progress ?? []).length > 0 && <div className="saved-list"><h3>Progress history</h3>{(state.progress ?? []).map((entry) => <div className="item" key={entry.id}><p>{entry.wording} · {entry.value} {entry.unit}</p><small>{entry.activityDate} · Self-reported · Linked to {entry.goalIds.filter((id) => state.goals.some((goal) => goal.id === id)).length} active goal{entry.goalIds.filter((id) => state.goals.some((goal) => goal.id === id)).length === 1 ? '' : 's'}</small></div>)}</div>}
@@ -319,6 +375,36 @@ export default function Journey() {
         {approved && <div className="approved"><h3>Approved plan, version {approved.version}</h3><p><strong>Goals:</strong> {(approved.goalIds ?? (approved.goalId ? [approved.goalId] : [])).map((id) => state.goals.find((goal) => goal.id === id)?.title ?? 'Goal no longer active').join('; ')}</p><p><strong>Requirement sources:</strong> {approved.requirements?.map((entry) => entry.sourceFilename).filter(Boolean).join('; ') || approved.sourceFilename || 'None shown'}</p><ol>{(approved.content.steps || []).map((step, index) => <li key={index}>{step}</li>)}</ol><p>This is the version you approved. An uploaded document and participant confirmation are not outside verification.</p></div>}
         {state.plans.filter((plan) => plan.status === 'NEEDS_REVIEW').map((plan) => <div className="notice" key={plan.id}><h3>Plan version {plan.version} needs review</h3><p>This version is history. Review the changed intake answer or document and approve a new draft.</p></div>)}
       </section>
+      {showLegacyProfile && <section className="card" aria-labelledby="record-title">
+        <p className="section-kicker">Take your history with you</p>
+        <h2 id="record-title">Download your selected record</h2>
+        <p>Choose only what you want to include. Preview the exact text before saving it to your device. Uploaded documents and self-reported progress keep their separate evidence labels. This download is a personal copy, not outside verification.</p>
+        <div className="record-options">
+          <fieldset><legend>Goals</legend>{state.goals.length ? state.goals.map((goal) => <label className="coordination-check" key={goal.id}><input type="checkbox" checked={recordGoalIds.includes(goal.id)} onChange={() => { setRecordPreview(''); setRecordGoalIds((ids) => toggleId(ids, goal.id)); }} />{goal.title}</label>) : <p>No active goals yet.</p>}</fieldset>
+          <fieldset><legend>Self-reported progress</legend>{state.progress?.length ? state.progress.map((entry) => <label className="coordination-check" key={entry.id}><input type="checkbox" checked={recordProgressIds.includes(entry.id)} onChange={() => { setRecordPreview(''); setRecordProgressIds((ids) => toggleId(ids, entry.id)); }} />{entry.wording} · {entry.activityDate}</label>) : <p>No progress entries yet.</p>}</fieldset>
+          <fieldset><legend>Uploaded documents</legend>{state.documents.length ? state.documents.map((document) => <label className="coordination-check" key={document.id}><input type="checkbox" checked={recordDocumentIds.includes(document.id)} onChange={() => { setRecordPreview(''); setRecordDocumentIds((ids) => toggleId(ids, document.id)); }} />{document.filename}</label>) : <p>No active documents yet.</p>}</fieldset>
+        </div>
+        <div className="record-actions"><button type="button" className="secondary" disabled={busy || !(recordGoalIds.length || recordProgressIds.length || recordDocumentIds.length)} onClick={() => void run(async () => {
+          setRecordPreview('');
+          setRecordPreview(await prepareRecord());
+        }, 'Record preview is ready. Check it before downloading.')}>Preview selected record</button>
+        <button type="button" disabled={busy || !recordPreview} onClick={() => void run(async () => {
+          const current = await prepareRecord();
+          if (current !== recordPreview) {
+            setRecordPreview(current);
+            return 'Your records changed. Review the new preview before downloading.';
+          }
+          const url = URL.createObjectURL(new Blob([current], { type: 'text/plain;charset=utf-8' }));
+          const link = document.createElement('a');
+          link.href = url;
+          link.download = `virtual-caseworker-record-${new Date().toISOString().slice(0, 10)}.txt`;
+          document.body.append(link);
+          link.click();
+          link.remove();
+          window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
+        }, 'Your selected record was prepared for download.')}>Download this record</button></div>
+        {recordPreview && <div className="record-preview"><label htmlFor="record-preview-text">Your selected record preview</label><textarea id="record-preview-text" value={recordPreview} readOnly rows={14} /><p className="hint">A copy saved to your device is outside this app’s Trash and deletion controls.</p></div>}
+      </section>}
     </div>
   );
 }

@@ -86,6 +86,7 @@ try {
     Invoke-Gate 'four-goal fictional coordination journey' { npm run test:coordination }
     Invoke-Gate 'fictional whole-goal Trash journey' { npm run test:goal-trash }
     Invoke-Gate 'fictional restore audit rehearsal' { npm run test:restore-audit }
+    Invoke-Gate 'fictional write-ahead journal journey' { npm run test:journal }
     Assert-UnchangedTests $before
     Write-Output 'PASS: existing test files remained unchanged.'
     Write-Output 'PASS: compile, unit, browser, visual, and fictional service gates. This does not imply unbuilt PRD features are complete.'

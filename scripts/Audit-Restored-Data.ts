@@ -46,7 +46,9 @@ if (mode === 'export') {
         activityLinks: true, requirementLinks: true,
       } });
       if (goal) actual = { kind: 'goal', id: goal.id, participantId: goal.participantId,
-        state: goal.state, title: goal.title, isPriority: goal.isPriority, purgeAfter: goal.purgeAfter,
+        state: goal.state, title: goal.title, pathType: goal.pathType,
+        pathAnswerCount: goal.pathAnswers && typeof goal.pathAnswers === 'object' ? Object.keys(goal.pathAnswers).length : 0,
+        isPriority: goal.isPriority, purgeAfter: goal.purgeAfter,
         linkedTextCount: goal.state === 'PURGED' ? goal.activityLinks.length + goal.requirementLinks.length : 0,
         approvedPlanCount: goal.planGoals.filter((link) => link.planVersion.status === 'APPROVED').length };
     } else {

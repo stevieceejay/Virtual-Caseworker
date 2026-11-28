@@ -38,8 +38,8 @@ async function expectStatus(action: () => Promise<unknown>, status: number) {
 }
 
 try {
-  const clear = await readFile(fileURLToPath(new URL('../../outputs/fixtures/Day4_Clear_Program_Notice.eml', import.meta.url)));
-  const unclear = await readFile(fileURLToPath(new URL('../../outputs/fixtures/Day4_Unclear_Scan_Transcription.txt', import.meta.url)));
+  const clear = await readFile(fileURLToPath(new URL('../fixtures/Day4_Clear_Program_Notice.eml', import.meta.url)));
+  const unclear = await readFile(fileURLToPath(new URL('../fixtures/Day4_Unclear_Scan_Transcription.txt', import.meta.url)));
   await expectStatus(() => saveGoal(userA, '  '), 400);
   await expectStatus(() => saveGoal(userA, 'x'.repeat(161)), 400);
   await expectStatus(() => saveEmail(userA, new File([clear], 'unsupported.pdf', { type: 'application/pdf' })), 400);

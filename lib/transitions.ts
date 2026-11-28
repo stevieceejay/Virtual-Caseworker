@@ -2,13 +2,23 @@ import { del } from '@vercel/blob';
 import { db } from './db.ts';
 import { JourneyError } from './error.ts';
 import { emailTextFor } from './journey.ts';
+import { readingReviewEnabled } from './document-reading-route.ts';
 
 const questions = [
+  { key: 'supervision_type', prompt: 'Are you currently on parole, probation, or another type of supervision?' },
+  { key: 'supervision_system', prompt: 'Is your current supervision through the juvenile system, the adult system, or both?' },
+  { key: 'supervision_document', prompt: 'Do you have a copy of your supervision conditions?' },
   { key: 'strength', prompt: 'What strength would you like your plan to build on?' },
   { key: 'barrier', prompt: 'What might make your next step harder?' },
   { key: 'support', prompt: 'What support would help you move forward?' },
 ] as const;
 type QuestionKey = (typeof questions)[number]['key'];
+
+const intakeChoices: Partial<Record<QuestionKey, readonly string[]>> = {
+  supervision_type: ['Parole', 'Probation', 'Both', 'Another type', 'I’m not sure', 'No', 'Prefer not to say'],
+  supervision_system: ['Juvenile system', 'Adult system', 'Both', 'I’m not sure', 'Prefer not to say'],
+  supervision_document: ['Upload a copy', 'I’ll add it later', 'I need help finding it', 'I’m not sure which document to use'],
+};
 
 function validQuestion(key: unknown): key is QuestionKey {
   return typeof key === 'string' && questions.some((question) => question.key === key);
@@ -40,7 +50,7 @@ export async function intakeFor(userId: string) {
   return {
     answers,
     confirmed: answers.some((answer) => answer.text) && answers.every((answer) => !answer.text || answer.confirmed),
-    nextQuestionKey: answers.find((answer) => !answer.text)?.key ?? null,
+    nextQuestionKey: answers.find((answer) => ['strength', 'barrier', 'support'].includes(answer.key) && !answer.text)?.key ?? null,
     // Exact skip explanations require the approved separate insights database.
     skipReasonCollectionAvailable: false,
   };
@@ -50,6 +60,9 @@ export async function saveIntakeAnswer(userId: string, rawKey: unknown, rawText:
   if (!validQuestion(rawKey) || typeof rawText !== 'string') throw new JourneyError('Choose an intake question.', 400);
   const text = rawText.trim();
   if (text.length < 2 || text.length > 500) throw new JourneyError('Enter an answer between 2 and 500 characters.', 400);
+  if (intakeChoices[rawKey] && !intakeChoices[rawKey]!.includes(text)) {
+    throw new JourneyError('Choose one of the available answers.', 400);
+  }
   const participant = await participantFor(userId);
   return db().$transaction(async (tx) => {
     const previous = await tx.intakeAnswer.findUnique({
@@ -143,6 +156,45 @@ async function ownedSource(userId: string, sourceId: string) {
   return source;
 }
 
+export async function flagSourceForClarification(userId: string, sourceId: string, rawNote: unknown) {
+  if (rawNote !== undefined && typeof rawNote !== 'string') throw new JourneyError('Describe the reading issue in your own words, or leave it blank.', 400);
+  const note = typeof rawNote === 'string' ? rawNote.trim() : '';
+  if (note.length > 500) throw new JourneyError('Keep the reading issue to 500 characters or fewer.', 400);
+  const source = await ownedSource(userId, sourceId);
+  if (source.state !== 'ACTIVE') throw new JourneyError('Only an active document can be flagged for clarification.', 409);
+  if (source.clarificationRequestedAt) return source;
+  return db().$transaction(async (tx) => {
+    const changed = await tx.sourceDocument.updateMany({
+      where: { id: source.id, state: 'ACTIVE', clarificationRequestedAt: null },
+      data: { clarificationRequestedAt: new Date(), clarificationNote: note || null,
+        directoryCheckResult: null, directoryId: null, directoryClaimedIssuer: null, directoryClaimedOfficial: null,
+        directoryDocumentDate: null, directoryCheckNote: null, directoryCheckedAt: null, directoryReviewerId: null,
+        ...(readingReviewEnabled() ? { readingReviewStatus: 'HUMAN_REVIEW_PENDING' as const, reviewedText: null,
+          readingReviewedAt: null, readingReviewerId: null, readingReviewReason: null, readingReviewConsentAt: null } : {}) },
+    });
+    if (changed.count !== 1) throw new JourneyError('This document changed. Reload it before flagging.', 409);
+    const requirements = await tx.requirement.findMany({
+      where: { sourceDocumentId: source.id, status: { in: ['AWAITING_PARTICIPANT_REVIEW', 'PARTICIPANT_CONFIRMED', 'NEEDS_CLARIFICATION'] } },
+      select: { id: true },
+    });
+    const requirementIds = requirements.map((item) => item.id);
+    if (requirementIds.length) {
+      await tx.requirement.updateMany({
+        where: { id: { in: requirementIds } },
+        data: { status: 'NEEDS_CLARIFICATION', participantReviewedAt: null },
+      });
+      const linked = await tx.planRequirement.findMany({
+        where: { requirementId: { in: requirementIds } }, select: { planVersionId: true },
+      });
+      await tx.planVersion.updateMany({
+        where: { id: { in: linked.map((item) => item.planVersionId) }, status: 'APPROVED' },
+        data: { status: 'NEEDS_REVIEW' },
+      });
+    }
+    return tx.sourceDocument.findUniqueOrThrow({ where: { id: source.id } });
+  });
+}
+
 export async function replaceRequirement(userId: string, requirementId: string, rawPassage: unknown) {
   if (rawPassage !== null && typeof rawPassage !== 'string') throw new JourneyError('Enter replacement source wording or remove the extraction.', 400);
   const passage = typeof rawPassage === 'string' ? rawPassage.trim() : null;
@@ -157,8 +209,11 @@ export async function replaceRequirement(userId: string, requirementId: string, 
   if (current.sourceDocument.state !== 'ACTIVE' || current.status === 'CORRECTED' || current.status === 'SOURCE_REMOVED') {
     throw new JourneyError('This extraction cannot be changed.', 409);
   }
+  let needsClarification = false;
   if (passage) {
-    const { text } = await emailTextFor(userId, current.sourceDocumentId);
+    const extracted = await emailTextFor(userId, current.sourceDocumentId);
+    const { text } = extracted;
+    needsClarification = extracted.needsClarification;
     const normalize = (value: string) => value.replace(/\s+/g, ' ').trim();
     if (!normalize(text).includes(normalize(passage))) {
       throw new JourneyError('The replacement wording must appear in the uploaded document.', 422);
@@ -175,7 +230,7 @@ export async function replaceRequirement(userId: string, requirementId: string, 
       replacesRequirementId: current.id,
       claimKind: current.claimKind,
       statement: passage,
-      status: /\[[^\]]*(?:illegible|unclear|missing)[^\]]*\]/i.test(passage)
+      status: needsClarification || /\[[^\]]*(?:illegible|unclear|missing)[^\]]*\]/i.test(passage)
         ? 'NEEDS_CLARIFICATION' : 'AWAITING_PARTICIPANT_REVIEW',
     } }) : null;
     const linked = await tx.planRequirement.findMany({ where: { requirementId: current.id }, select: { planVersionId: true } });
@@ -187,7 +242,7 @@ export async function replaceRequirement(userId: string, requirementId: string, 
   });
 }
 
-export async function trashDocument(userId: string, sourceId: string) {
+export async function trashDocument(userId: string, sourceId: string, journalEventId?: string) {
   const source = await ownedSource(userId, sourceId);
   if (source.state !== 'ACTIVE') throw new JourneyError('Only an active document can move to Trash.', 409);
   const now = new Date();
@@ -212,6 +267,7 @@ export async function trashDocument(userId: string, sourceId: string) {
       });
     }
     await tx.changeEvent.create({ data: {
+      ...(journalEventId ? { id: journalEventId } : {}),
       participantId: source.participantId, entityKind: 'source', entityId: source.id,
       action: 'trashed', expiresAt: new Date(purgeAfter.getTime() + 90 * 24 * 60 * 60 * 1000),
     } });
@@ -219,7 +275,7 @@ export async function trashDocument(userId: string, sourceId: string) {
   });
 }
 
-export async function restoreDocument(userId: string, sourceId: string) {
+export async function restoreDocument(userId: string, sourceId: string, journalEventId?: string) {
   const source = await ownedSource(userId, sourceId);
   if (source.state !== 'TRASH' || !source.purgeAfter || source.purgeAfter <= new Date()) {
     throw new JourneyError('This document is no longer restorable.', 409);
@@ -228,7 +284,12 @@ export async function restoreDocument(userId: string, sourceId: string) {
   return db().$transaction(async (tx) => {
     const changed = await tx.sourceDocument.updateMany({
       where: { id: source.id, state: 'TRASH' },
-      data: { state: 'ACTIVE', deletedAt: null, purgeAfter: null },
+      data: { state: 'ACTIVE', deletedAt: null, purgeAfter: null,
+        ...(source.readingReviewStatus !== 'LEGACY' ? { readingReviewStatus: 'HUMAN_REVIEW_PENDING' as const,
+          readingRouteReason: 'Restored source needs a new reading review.', reviewedText: null,
+          readingReviewedAt: null, readingReviewerId: null, readingReviewReason: null, readingReviewConsentAt: null,
+          directoryCheckResult: null, directoryId: null, directoryClaimedIssuer: null, directoryClaimedOfficial: null,
+          directoryDocumentDate: null, directoryCheckNote: null, directoryCheckedAt: null, directoryReviewerId: null } : {}) },
     });
     if (changed.count !== 1) throw new JourneyError('This document already changed. Reload it before restoring.', 409);
     const removed = await tx.requirement.findMany({ where: { sourceDocumentId: source.id, status: 'SOURCE_REMOVED' } });
@@ -236,7 +297,7 @@ export async function restoreDocument(userId: string, sourceId: string) {
       const unclear = /\[[^\]]*(?:illegible|unclear|missing)[^\]]*\]/i.test(requirement.statement ?? '');
       await tx.requirement.update({
         where: { id: requirement.id },
-        data: { status: unclear ? 'NEEDS_CLARIFICATION' : 'AWAITING_PARTICIPANT_REVIEW', participantReviewedAt: null },
+        data: { status: unclear || source.clarificationRequestedAt ? 'NEEDS_CLARIFICATION' : 'AWAITING_PARTICIPANT_REVIEW', participantReviewedAt: null },
       });
     }
     await tx.changeEvent.updateMany({
@@ -244,6 +305,7 @@ export async function restoreDocument(userId: string, sourceId: string) {
       data: { expiresAt: new Date(now.getTime() + 90 * 24 * 60 * 60 * 1000) },
     });
     await tx.changeEvent.create({ data: {
+      ...(journalEventId ? { id: journalEventId } : {}),
       participantId: source.participantId, entityKind: 'source', entityId: source.id,
       action: 'restored', expiresAt: new Date(now.getTime() + 90 * 24 * 60 * 60 * 1000),
     } });
@@ -251,11 +313,13 @@ export async function restoreDocument(userId: string, sourceId: string) {
   });
 }
 
-export async function purgeExpiredDocuments(now = new Date()) {
+export async function purgeExpiredDocuments(now = new Date(),
+  prepare?: (participantId: string, id: string) => Promise<string | undefined>) {
   const expired = await db().sourceDocument.findMany({ where: { state: 'TRASH', purgeAfter: { lte: now } } });
   const token = process.env.BLOB_READ_WRITE_TOKEN;
   if (expired.length && !token) throw new Error('Private file storage is not configured.');
   for (const source of expired) {
+    const journalEventId = await prepare?.(source.participantId, source.id);
     if (source.blobPath) await del(source.blobPath, { token });
     await db().$transaction(async (tx) => {
       const requirements = await tx.requirement.findMany({ where: { sourceDocumentId: source.id } });
@@ -277,8 +341,14 @@ export async function purgeExpiredDocuments(now = new Date()) {
       await tx.requirement.updateMany({ where: { sourceDocumentId: source.id }, data: { statement: null, status: 'SOURCE_REMOVED', participantReviewedAt: null } });
       await tx.sourceDocument.update({ where: { id: source.id, state: 'TRASH' }, data: {
         state: 'PURGED', filename: null, mimeType: null, blobPath: null, contentHash: null,
+        clarificationRequestedAt: null, clarificationNote: null, readingRouteReason: null,
+        readingReferenceId: null, reviewedText: null, readingReviewedAt: null, readingReviewConsentAt: null,
+        readingReviewerId: null, readingReviewReason: null, directoryCheckResult: null, directoryId: null,
+        directoryClaimedIssuer: null, directoryClaimedOfficial: null, directoryDocumentDate: null,
+        directoryCheckNote: null, directoryCheckedAt: null, directoryReviewerId: null,
       } });
       await tx.changeEvent.create({ data: {
+        ...(journalEventId ? { id: journalEventId } : {}),
         participantId: source.participantId, entityKind: 'source', entityId: source.id,
         action: 'purged', expiresAt: new Date(now.getTime() + 90 * 24 * 60 * 60 * 1000),
       } });

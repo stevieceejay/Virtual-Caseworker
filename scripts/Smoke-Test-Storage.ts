@@ -27,7 +27,7 @@ const prisma = new PrismaClient({ adapter: new PrismaNeon({ connectionString: po
 const runId = randomUUID();
 const blobPath = `fictional-smoke/${runId}.eml`;
 const fixturePath = fileURLToPath(
-  new URL('../../outputs/fixtures/Day4_Clear_Program_Notice.eml', import.meta.url),
+  new URL('../fixtures/Day4_Clear_Program_Notice.eml', import.meta.url),
 );
 
 let participantId: string | undefined;

@@ -4,6 +4,9 @@ import { db } from './db.ts';
 import { JourneyError } from './error.ts';
 import { createOrReplay, isUniqueConflict, requireMatchingRetry, requireRequestId } from './request-id.ts';
 import { saveBlobAndRecord } from './storage.ts';
+import { documentKind, readDocumentText, validateDocument } from './document-text.ts';
+import { readingMaySupportPlan, routeUploadedDocument } from './document-reading-route.ts';
+import { sourcePassageStatus } from './source-passage-guard.ts';
 
 const maxEmailBytes = 2 * 1024 * 1024;
 
@@ -38,8 +41,8 @@ export async function stateFor(userId: string, load = loadParticipantState) {
   const participant = await load(userId);
   if (!participant) return { goals: [], trashedGoals: [], documents: [], trashedDocuments: [], requirements: [], plans: [], progress: [] };
   return {
-    goals: participant.goals.filter((goal) => goal.state === 'ACTIVE').map(({ id, title, isPriority, requirementLinks, activityLinks }) => ({
-      id, title, isPriority,
+    goals: participant.goals.filter((goal) => goal.state === 'ACTIVE').map(({ id, title, isPriority, pathType, pathAnswers, requirementLinks, activityLinks }) => ({
+      id, title, isPriority, pathType, pathAnswers,
       requirementIds: requirementLinks.map((link) => link.requirementId),
       progressIds: activityLinks.map((link) => link.profileEntryId),
     })),
@@ -47,8 +50,9 @@ export async function stateFor(userId: string, load = loadParticipantState) {
       id, title, purgeAfter, restorable: Boolean(purgeAfter && purgeAfter > new Date()),
       linkedProgressCount: activityLinks.length,
     })),
-    documents: participant.sources.filter((source) => source.state === 'ACTIVE').map(({ id, filename, mimeType, createdAt }) => ({
-      id, filename, mimeType, createdAt,
+    documents: participant.sources.filter((source) => source.state === 'ACTIVE').map(({ id, filename, mimeType, createdAt, clarificationRequestedAt, clarificationNote, readingReviewStatus, readingRouteReason, readingReviewConsentAt, directoryCheckResult, directoryId, directoryCheckedAt }) => ({
+      id, filename, mimeType, createdAt, clarificationRequestedAt, clarificationNote, readingReviewStatus, readingRouteReason, readingReviewConsentAt,
+      directoryCheckResult, directoryId, directoryCheckedAt,
     })),
     trashedDocuments: participant.sources.filter((source) => source.state === 'TRASH').map(({ id, filename, purgeAfter }) => ({
       id, filename, purgeAfter, restorable: Boolean(purgeAfter && purgeAfter > new Date()),
@@ -102,6 +106,7 @@ export async function saveEmail(userId: string, file: File, rawRequestId: unknow
   const blobPath = `${participant.id}/${randomUUID()}.eml`;
   const body = Buffer.from(await file.arrayBuffer());
   const contentHash = createHash('sha256').update(body).digest('hex');
+  const readingRoute = await routeUploadedDocument(filename, body);
   return createOrReplay({
     findExisting: () => db().sourceDocument.findUnique({ where: { participantId_requestId: { participantId: participant.id, requestId } } }),
     matches: (existing) => existing.state === 'ACTIVE' && existing.filename === filename && existing.contentHash === contentHash,
@@ -113,8 +118,35 @@ export async function saveEmail(userId: string, file: File, rawRequestId: unknow
           access: 'private', token, addRandomSuffix: false, contentType: 'message/rfc822',
         }),
         createRecord: () => db().sourceDocument.create({
-          data: { participantId: participant.id, filename, mimeType: 'message/rfc822', blobPath, requestId, contentHash },
+          data: { participantId: participant.id, filename, mimeType: 'message/rfc822', blobPath, requestId, contentHash,
+            readingReviewStatus: readingRoute.status, readingRouteReason: readingRoute.reason, readingReferenceId: readingRoute.referenceId },
         }),
+        removeUpload: () => del(blobPath, { token }),
+      });
+    },
+  });
+}
+
+export async function saveDocument(userId: string, file: File, rawRequestId: unknown = randomUUID()) {
+  if (file.name.toLowerCase().endsWith('.eml')) return saveEmail(userId, file, rawRequestId);
+  const requestId = requireRequestId(rawRequestId);
+  const filename = file.name.split(/[\\/]/).at(-1)?.slice(0, 160) || 'uploaded-document';
+  const body = Buffer.from(await file.arrayBuffer());
+  const { mimeType } = validateDocument(filename, body);
+  const participant = await participantFor(userId);
+  const contentHash = createHash('sha256').update(body).digest('hex');
+  const readingRoute = await routeUploadedDocument(filename, body);
+  const blobPath = `${participant.id}/${randomUUID()}${filename.slice(filename.lastIndexOf('.')).toLowerCase()}`;
+  return createOrReplay({
+    findExisting: () => db().sourceDocument.findUnique({ where: { participantId_requestId: { participantId: participant.id, requestId } } }),
+    matches: (existing) => existing.state === 'ACTIVE' && existing.filename === filename && existing.contentHash === contentHash,
+    create: () => {
+      const token = process.env.BLOB_READ_WRITE_TOKEN;
+      if (!token) throw new Error('Private file storage is not configured.');
+      return saveBlobAndRecord({
+        upload: () => put(blobPath, body, { access: 'private', token, addRandomSuffix: false, contentType: mimeType }),
+        createRecord: () => db().sourceDocument.create({ data: { participantId: participant.id, filename, mimeType, blobPath, requestId, contentHash,
+          readingReviewStatus: readingRoute.status, readingRouteReason: readingRoute.reason, readingReferenceId: readingRoute.referenceId } }),
         removeUpload: () => del(blobPath, { token }),
       });
     },
@@ -129,16 +161,24 @@ async function ownedSource(userId: string, sourceId: string) {
   return source;
 }
 
-export async function emailTextFor(userId: string, sourceId: string) {
+export async function originalDocumentFor(userId: string, sourceId: string) {
   const source = await ownedSource(userId, sourceId);
   const token = process.env.BLOB_READ_WRITE_TOKEN;
   if (!token) throw new Error('Private file storage is not configured.');
   const blob = await get(source.blobPath!, { access: 'private', token });
   if (!blob) throw new JourneyError('Document could not be opened.', 404);
-  const raw = await new Response(blob.stream).text();
-  const divider = raw.search(/\r?\n\r?\n/);
-  const body = divider >= 0 ? raw.slice(divider).trim() : raw.trim();
-  return { filename: source.filename, text: body };
+  const raw = Buffer.from(await new Response(blob.stream).arrayBuffer());
+  return { filename: source.filename, mimeType: source.mimeType, raw, clarificationRequestedAt: source.clarificationRequestedAt,
+    readingReviewStatus: source.readingReviewStatus, reviewedText: source.reviewedText };
+}
+
+export async function emailTextFor(userId: string, sourceId: string) {
+  const { filename, raw, clarificationRequestedAt, readingReviewStatus, reviewedText } = await originalDocumentFor(userId, sourceId);
+  const humanText = readingReviewStatus === 'HUMAN_REVIEWED' ? reviewedText : null;
+  const extracted = humanText ? { text: humanText, needsClarification: false } :
+    await readDocumentText(documentKind(filename || 'uploaded-email.eml'), raw);
+  return { filename, text: extracted.text, needsClarification: extracted.needsClarification ||
+    Boolean(clarificationRequestedAt) || !readingMaySupportPlan(readingReviewStatus) };
 }
 
 export async function selectRequirement(userId: string, sourceId: unknown, rawPassage: unknown, rawRequestId: unknown = randomUUID(), rawClaimKind: unknown = 'REQUIREMENT') {
@@ -165,12 +205,8 @@ export async function selectRequirement(userId: string, sourceId: unknown, rawPa
     return existing;
   }
   const source = await ownedSource(userId, sourceId);
-  const { text } = await emailTextFor(userId, source.id);
-  const normalized = (value: string) => value.replace(/\s+/g, ' ').trim();
-  if (!normalized(text).includes(normalized(passage))) {
-    throw new JourneyError('The selected wording must appear in the uploaded document.', 422);
-  }
-  const unclear = /\[[^\]]*(?:illegible|unclear|missing)[^\]]*\]/i.test(passage);
+  const { text, needsClarification } = await emailTextFor(userId, source.id);
+  const status = sourcePassageStatus(text, passage, needsClarification);
   return createOrReplay({
     findExisting,
     matches: (saved) => saved.sourceDocumentId === source.id && saved.statement === passage && saved.claimKind === claimKind &&
@@ -182,7 +218,7 @@ export async function selectRequirement(userId: string, sourceId: unknown, rawPa
         statement: passage,
         claimKind,
         requestId,
-        status: unclear ? 'NEEDS_CLARIFICATION' : 'AWAITING_PARTICIPANT_REVIEW',
+        status,
       },
     }),
   });
@@ -194,10 +230,12 @@ export async function confirmRequirement(userId: string, requirementId: string) 
     include: { sourceDocument: true },
   });
   if (!requirement) throw new JourneyError('Requirement not found.', 404);
-  if (requirement.sourceDocument.state === 'ACTIVE' && requirement.status === 'PARTICIPANT_CONFIRMED') {
+  if (requirement.sourceDocument.state === 'ACTIVE' && requirement.status === 'PARTICIPANT_CONFIRMED' &&
+      readingMaySupportPlan(requirement.sourceDocument.readingReviewStatus)) {
     return requirement;
   }
-  if (requirement.sourceDocument.state !== 'ACTIVE' ||
+  if (requirement.sourceDocument.state !== 'ACTIVE' || requirement.sourceDocument.clarificationRequestedAt ||
+      !readingMaySupportPlan(requirement.sourceDocument.readingReviewStatus) ||
       requirement.status !== 'AWAITING_PARTICIPANT_REVIEW') {
     throw new JourneyError('This passage needs clarification or a new source.', 409);
   }
@@ -239,7 +277,8 @@ export async function draftPlan(userId: string, goalId: unknown, requirementId: 
   ]);
   if (goals.length !== goalIds.length || requirements.length !== requirementIds.length) throw new JourneyError('Goal or requirement not found.', 404);
   if (requirements.some((requirement) => requirement.status !== 'PARTICIPANT_CONFIRMED' ||
-      requirement.sourceDocument.state !== 'ACTIVE')) {
+      requirement.sourceDocument.state !== 'ACTIVE' || requirement.sourceDocument.clarificationRequestedAt ||
+      !readingMaySupportPlan(requirement.sourceDocument.readingReviewStatus))) {
     throw new JourneyError('Review the source requirement before planning.', 409);
   }
   if (goalIds.length > 1 && requirements.some((requirement) =>
@@ -329,7 +368,8 @@ export async function approvePlan(userId: string, planId: string, rawSteps: unkn
   if (!plan.planGoals.length || !plan.planRequirements.length ||
       plan.planGoals.some(({ goal }) => goal.state !== 'ACTIVE') ||
       plan.planRequirements.some(({ requirement }) =>
-        requirement.status !== 'PARTICIPANT_CONFIRMED' || requirement.sourceDocument.state !== 'ACTIVE')) {
+        requirement.status !== 'PARTICIPANT_CONFIRMED' || requirement.sourceDocument.state !== 'ACTIVE' ||
+        requirement.sourceDocument.clarificationRequestedAt || !readingMaySupportPlan(requirement.sourceDocument.readingReviewStatus))) {
     throw new JourneyError('The goal or document needs review before this plan can be approved.', 409);
   }
   const intakeRefs = (plan.content as { intakeRefs?: { id: string; updatedAt: string }[] }).intakeRefs ?? [];

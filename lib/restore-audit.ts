@@ -12,6 +12,8 @@ export type RestoredRecord = {
   participantId: string;
   state: string;
   title?: string | null;
+  pathType?: string | null;
+  pathAnswerCount?: number;
   filename?: string | null;
   blobPath?: string | null;
   isPriority?: boolean;
@@ -56,7 +58,7 @@ export function auditRestoredDeletion(expected: DeletionRecord, actual: Restored
       problems.push(`${expected.kind}:${expected.id} Trash deadline changed.`);
     }
     if (actual.isPriority) problems.push(`${expected.kind}:${expected.id} became a priority again.`);
-  } else if (actual.title || actual.filename || actual.blobPath || actual.linkedTextCount) {
+  } else if (actual.title || actual.pathType || actual.pathAnswerCount || actual.filename || actual.blobPath || actual.linkedTextCount) {
     problems.push(`${expected.kind}:${expected.id} has content or a file reference after purge.`);
   }
   if (actual.approvedPlanCount) problems.push(`${expected.kind}:${expected.id} has an approved dependent plan.`);
