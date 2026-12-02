@@ -11,7 +11,7 @@ config({ path: '.env.local', quiet: true });
 const direct = process.env.DIRECT_URL;
 const pooled = process.env.DATABASE_URL;
 const blobToken = process.env.BLOB_READ_WRITE_TOKEN;
-const testHost = 'ep-small-waterfall-bfwdylmo';
+const testHost = 'ep-wild-sound-bfqkqhom';
 
 if (!direct || !pooled || !blobToken) {
   throw new Error('The isolated database and private Blob development settings are required.');

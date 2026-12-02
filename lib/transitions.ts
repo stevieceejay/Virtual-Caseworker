@@ -272,7 +272,7 @@ export async function trashDocument(userId: string, sourceId: string, journalEve
       action: 'trashed', expiresAt: new Date(purgeAfter.getTime() + 90 * 24 * 60 * 60 * 1000),
     } });
     return tx.sourceDocument.findUniqueOrThrow({ where: { id: source.id } });
-  });
+  }, { timeout: 15_000 });
 }
 
 export async function restoreDocument(userId: string, sourceId: string, journalEventId?: string) {

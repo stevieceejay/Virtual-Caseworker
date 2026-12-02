@@ -6,7 +6,7 @@ import { config } from 'dotenv';
 
 config({ path: '.env.local', quiet: true });
 
-const expectedHost = 'ep-small-waterfall-bfwdylmo';
+const expectedHost = 'ep-wild-sound-bfqkqhom';
 if (!process.env.DATABASE_URL || !process.env.DIRECT_URL ||
     !new URL(process.env.DATABASE_URL).hostname.startsWith(`${expectedHost}-pooler.`) ||
     !new URL(process.env.DIRECT_URL).hostname.startsWith(`${expectedHost}.`)) {

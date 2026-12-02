@@ -126,6 +126,8 @@ try {
   stage = 'profile';
   await page.getByRole('link', { name: 'Open my profile' }).click();
   await page.getByRole('heading', { name: 'Your profile' }).waitFor();
+  await page.getByRole('button', { name: /Work 1 saved goal/ }).click();
+  await page.locator('.profile-goal-sections details').first().locator('summary').click();
   await page.getByText('Prepare for a fictional job interview').waitFor();
   await page.screenshot({ path: 'verification-artifacts/preview-profile.png', fullPage: true });
   stage = 'download-record';

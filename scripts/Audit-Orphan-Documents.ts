@@ -4,7 +4,7 @@ import { auditOrphanDocuments } from '../lib/orphan-audit.ts';
 
 config({ path: '.env.local', quiet: true });
 
-const expectedHost = 'ep-small-waterfall-bfwdylmo';
+const expectedHost = 'ep-wild-sound-bfqkqhom';
 const databaseUrl = process.env.DATABASE_URL;
 const directUrl = process.env.DIRECT_URL;
 const token = process.env.BLOB_READ_WRITE_TOKEN;

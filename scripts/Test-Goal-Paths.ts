@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { config } from 'dotenv';
 
 config({ path: '.env.local', quiet: true });
-const expected = 'ep-small-waterfall-bfwdylmo';
+const expected = 'ep-wild-sound-bfqkqhom';
 if (!process.env.DATABASE_URL || !process.env.DIRECT_URL ||
     !new URL(process.env.DATABASE_URL).hostname.startsWith(`${expected}-pooler.`) ||
     !new URL(process.env.DIRECT_URL).hostname.startsWith(`${expected}.`)) {
