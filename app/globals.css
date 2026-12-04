@@ -43,6 +43,15 @@ p { line-height: 1.5; }
 .skills-links ul { padding-left: 1.3rem; line-height: 2; }
 .skills-links a { color: #145f67; font-weight: 700; }
 .skills-links p { color: #53636c; font-size: .9rem; }
+.skills-category-resources { margin: 1rem 0; padding: 1rem 1.25rem; border: 1px solid #d8d1c3; border-radius: 10px; background: #faf7f1; }
+.skills-category-resources h2 { margin: 0 0 .35rem; font-size: 1.2rem; }
+.skills-category-resources p { margin: 0 0 .75rem; color: #53636c; }
+.skills-category-resources ul { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .75rem; padding: 0; margin: 0; list-style: none; }
+.skills-category-resources li { min-width: 0; padding: .75rem; border-radius: 8px; background: white; }
+.skills-category-resources li span { display: block; margin-top: .25rem; color: #53636c; font-size: .9rem; }
+.skills-resource { padding: .75rem; margin-bottom: .75rem; border-radius: 8px; background: white; }
+.skills-resource p { margin: .35rem 0 0; }
+.skills-links a { overflow-wrap: anywhere; }
 .skills-ai { margin-top: 1rem; }
 .skills-ai > p:not(.section-kicker) { max-width: 50rem; color: #53636c; }
 .skills-ai form { max-width: 48rem; }
@@ -52,6 +61,7 @@ p { line-height: 1.5; }
 .skills-answer p { white-space: pre-wrap; overflow-wrap: anywhere; }
 @media (max-width: 850px) { .skills-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } .skills-detail-grid { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 550px) { .skills-grid { grid-template-columns: minmax(0, 1fr); } .skills-filters button { white-space: normal; } .skills-question-ideas button { width: 100%; white-space: normal; text-align: left; } }
+@media (max-width: 550px) { .skills-category-resources ul { grid-template-columns: minmax(0, 1fr); } }
 .card { background: white; border: 1px solid #d9e1e4; border-radius: 18px; padding: 1.5rem; box-shadow: 0 3px 12px #0b30300b; }
 .intro { max-width: 38rem; }
 .number { display: inline-flex; align-items: center; justify-content: center; width: 1.75rem; height: 1.75rem; margin-right: .5rem; border-radius: 50%; background: #13646b; color: white; font-size: 1rem; }

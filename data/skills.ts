@@ -9,6 +9,8 @@ export type SkillIdea = {
   related: string[];
 };
 
+export type LearningResource = { title: string; provider: string; url: string; fit: string };
+
 export const skillCategories: SkillCategory[] = ['Education', 'Digital Literacy', 'Career Skills', 'Personal Development'];
 
 // Starter exploration ideas, not assessments, credentials, or course recommendations.
@@ -33,6 +35,45 @@ export const learningPlatforms = [
   { name: 'LearnFree', url: 'https://www.learnfree.org/' },
   { name: 'edX', url: 'https://www.edx.org/' },
 ];
+
+// Reviewed starting points, not endorsements, enrollment offers, or proof of completion.
+export const categoryResources: Record<SkillCategory, LearningResource[]> = {
+  Education: [
+    { title: 'Arithmetic', provider: 'Khan Academy', url: 'https://www.khanacademy.org/math/arithmetic', fit: 'Practice everyday number skills.' },
+    { title: 'Grammar', provider: 'LearnFree', url: 'https://www.learnfree.org/series/grammar', fit: 'Explore writing basics.' },
+  ],
+  'Digital Literacy': [
+    { title: 'Internet Basics', provider: 'LearnFree', url: 'https://www.learnfree.org/series/internet-basics', fit: 'Start with websites and online tools.' },
+    { title: 'Internet Safety', provider: 'LearnFree', url: 'https://www.learnfree.org/series/internet-safety', fit: 'Practice safer sharing online.' },
+  ],
+  'Career Skills': [
+    { title: 'Résumé Writing', provider: 'LearnFree', url: 'https://www.learnfree.org/series/resume-writing', fit: 'Begin organizing experience for a job search.' },
+    { title: 'Communication Skills', provider: 'LearnFree', url: 'https://www.learnfree.org/series/communication-skills', fit: 'Practice conversations at work.' },
+  ],
+  'Personal Development': [
+    { title: 'Managing Time', provider: 'Cornell Learning Strategies Center', url: 'https://lsc.cornell.edu/managing-time/', fit: 'Plan time for learning and other commitments.' },
+    { title: 'SMART Framework', provider: 'CDC', url: 'https://www.cdc.gov/youth-advisory-councils/action-plans/smart-framework.html', fit: 'Turn a broad goal into clearer steps.' },
+  ],
+};
+
+export const skillResources: Record<string, LearningResource> = {
+  'everyday-math': categoryResources.Education[0],
+  'reading-writing': categoryResources.Education[1],
+  'study-habits': { title: 'Study Strategies', provider: 'University of Utah Learning Center', url: 'https://learningcenter.utah.edu/resources/study-strategies.php', fit: 'Try ways to practice and remember new material.' },
+  'email-basics': { title: 'Gmail', provider: 'LearnFree', url: 'https://www.learnfree.org/series/gmail', fit: 'Learn how to read, write, and organize email.' },
+  'online-forms': { title: 'Applying for Jobs Online', provider: 'DigitalLearn', url: 'https://www.digitallearn.org/courses/applying-for-jobs-online', fit: 'Practice reviewing and submitting an online application as one example of a form.' },
+  'online-privacy': categoryResources['Digital Literacy'][1],
+  'interview-practice': { title: 'Get Ready to Interview', provider: 'CareerOneStop', url: 'https://www.careeronestop.org/JobSearch/Interview/get-ready.aspx', fit: 'Prepare examples and questions for an interview.' },
+  'resume-preparation': categoryResources['Career Skills'][0],
+  'communication-at-work': categoryResources['Career Skills'][1],
+  'public-speaking': { title: 'Public Speaking Tips', provider: 'Toastmasters', url: 'https://www.toastmasters.org/resources/public-speaking-tips', fit: 'Find ways to prepare and speak with confidence.' },
+  'managing-time': categoryResources['Personal Development'][0],
+  'goal-setting': categoryResources['Personal Development'][1],
+};
+
+export function youtubeSkillSearch(skillName: string): string {
+  return `https://www.youtube.com/results?${new URLSearchParams({ search_query: `${skillName.trim()} beginner lesson` })}`;
+}
 
 export function findSkills(query: string, category: string): SkillIdea[] {
   const term = query.trim().toLocaleLowerCase();

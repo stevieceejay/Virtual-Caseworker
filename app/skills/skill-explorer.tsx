@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { findSkills, learningPlatforms, skillCategories, type SkillIdea } from '../../data/skills';
+import { categoryResources, findSkills, learningPlatforms, skillCategories, skillResources, youtubeSkillSearch, type SkillCategory, type SkillIdea } from '../../data/skills';
 
 const questions = [
   'What does this skill involve?',
@@ -61,6 +61,14 @@ export default function SkillExplorer() {
         <div className="skills-filters" role="group" aria-label="Skill categories">
           {['All', ...skillCategories].map((option) => <button key={option} type="button" className={category === option ? 'selected' : ''} aria-pressed={category === option} onClick={() => setCategory(option)}>{option}</button>)}
         </div>
+        {category !== 'All' && <div className="skills-category-resources" aria-label={`${category} learning resources`}>
+          <h2>Start exploring {category}</h2>
+          <p>Choose a starting place, or pick a skill below for a closer match.</p>
+          <ul>{categoryResources[category as SkillCategory].map((resource) => <li key={resource.url}>
+            <a href={resource.url} target="_blank" rel="noopener noreferrer">{resource.title} — {resource.provider} ↗</a>
+            <span>{resource.fit}</span>
+          </li>)}</ul>
+        </div>}
         <p className="skills-count" role="status">{results.length} starter {results.length === 1 ? 'idea' : 'ideas'}{query.trim() ? ' match your search' : ' to explore'}</p>
         <div className="skills-grid">
           {results.map((idea) => <article className="skill-tile" key={idea.id}><span>{idea.category}</span><h2>{idea.name}</h2><p>{idea.description}</p><button type="button" onClick={() => openSkill(idea)}>Explore {idea.name}</button></article>)}
@@ -76,7 +84,14 @@ export default function SkillExplorer() {
             {selected.related.length > 0 && <p><strong>Related ideas:</strong> {selected.related.join(' · ')}</p>}
             <div className="skills-practice"><h3>A small way to explore</h3><p>{selected.tryIt}</p><small>Suggestion only. Trying this does not create a skill assessment or completion record.</small></div>
           </div>
-          <aside className="skills-links"><h3>Explore learning platforms</h3><p>These are general external sites. Check current lessons, costs, and certificates on each site.</p><ul>{learningPlatforms.map((platform) => <li key={platform.name}><a href={platform.url} target="_blank" rel="noopener noreferrer">{platform.name} ↗</a></li>)}</ul><p>Opening a link does not enroll you or save progress here.</p></aside>
+          <aside className="skills-links" aria-label="Learning resources">
+            <h3>Try a learning resource</h3>
+            {skillResources[selected.id] ? <div className="skills-resource"><a href={skillResources[selected.id].url} target="_blank" rel="noopener noreferrer">{skillResources[selected.id].title} — {skillResources[selected.id].provider} ↗</a><p>{skillResources[selected.id].fit}</p></div>
+              : <p>We have not reviewed a lesson for this interest yet. You can still look for one that fits you.</p>}
+            <a href={youtubeSkillSearch(selected.name)} target="_blank" rel="noopener noreferrer">Search YouTube for beginner videos about {selected.name} ↗</a>
+            <p>YouTube search results are not reviewed by Virtual Caseworker. Your skill words are sent to YouTube only if you open the search.</p>
+            <h3>Explore other learning platforms</h3><p>These are general external sites. Check current lessons, costs, and certificates on each site.</p><ul>{learningPlatforms.map((platform) => <li key={platform.name}><a href={platform.url} target="_blank" rel="noopener noreferrer">{platform.name} ↗</a></li>)}</ul><p>Opening a link does not enroll you or save progress here.</p>
+          </aside>
         </div>
         <div className="skills-ai"><p className="section-kicker">Ask the caseworker</p><h3>Explore this skill together</h3><p>Choose a question or ask your own. Your selected skill and question are sent to an AI service when you press Ask. Leave out private details. Answers are AI suggestions, not proof of your skill level or a promise about a course.</p>
           <div className="skills-question-ideas">{questions.map((item) => <button className="secondary" type="button" key={item} onClick={() => { setQuestion(item); setAnswer(''); setError(''); }}>{item}</button>)}</div>
