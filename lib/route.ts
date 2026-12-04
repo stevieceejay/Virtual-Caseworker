@@ -1,6 +1,7 @@
 import { auth } from '@clerk/nextjs/server';
 import { NextResponse } from 'next/server';
-import { errorDetails, JourneyError } from './error';
+import { randomUUID } from 'node:crypto';
+import { errorDetails, JourneyError, safeFailureRecord } from './error';
 export { requireSameOrigin } from './origin';
 
 export { JourneyError };
@@ -16,7 +17,14 @@ export async function signedInUserId(): Promise<string> {
   return userId;
 }
 
-export function responseForError(error: unknown, fallback = 'This could not be saved. Please try again.'): NextResponse {
+export function responseForError(
+  error: unknown,
+  fallback = 'This could not be saved. Please try again.',
+  context?: { route: string; stage: string },
+): NextResponse {
   const { status, message } = errorDetails(error, fallback);
-  return NextResponse.json({ error: message }, { status });
+  if (status !== 500) return NextResponse.json({ error: message }, { status });
+  const reference = randomUUID();
+  console.error('vc_api_failure', safeFailureRecord(error, reference, context));
+  return NextResponse.json({ error: message, reference }, { status });
 }

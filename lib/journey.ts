@@ -127,16 +127,20 @@ export async function saveEmail(userId: string, file: File, rawRequestId: unknow
   });
 }
 
-export async function saveDocument(userId: string, file: File, rawRequestId: unknown = randomUUID()) {
+export async function saveDocument(userId: string, file: File, rawRequestId: unknown = randomUUID(), onStage?: (stage: string) => void) {
   if (file.name.toLowerCase().endsWith('.eml')) return saveEmail(userId, file, rawRequestId);
+  onStage?.('file_validation');
   const requestId = requireRequestId(rawRequestId);
   const filename = file.name.split(/[\\/]/).at(-1)?.slice(0, 160) || 'uploaded-document';
   const body = Buffer.from(await file.arrayBuffer());
   const { mimeType } = validateDocument(filename, body);
+  onStage?.('participant_lookup');
   const participant = await participantFor(userId);
   const contentHash = createHash('sha256').update(body).digest('hex');
+  onStage?.('document_reading_route');
   const readingRoute = await routeUploadedDocument(filename, body);
   const blobPath = `${participant.id}/${randomUUID()}${filename.slice(filename.lastIndexOf('.')).toLowerCase()}`;
+  onStage?.('private_file_and_record_save');
   return createOrReplay({
     findExisting: () => db().sourceDocument.findUnique({ where: { participantId_requestId: { participantId: participant.id, requestId } } }),
     matches: (existing) => existing.state === 'ACTIVE' && existing.filename === filename && existing.contentHash === contentHash,
