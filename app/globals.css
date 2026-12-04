@@ -144,6 +144,11 @@ button.secondary { background: #e7f1f2; color: #124c51; border: 1px solid #a9cbd
 .area-work { background: #f6ebda; }
 .area-wellbeing { background: #eee9f5; }
 .area-healing { background: #f5e8e3; }
+button.area-education:hover { background: #e6f0ed; }
+button.area-work:hover { background: #f6ebda; }
+button.area-wellbeing:hover { background: #eee9f5; }
+button.area-healing:hover { background: #f5e8e3; }
+@media (prefers-reduced-motion: reduce) { .area-card { transition: none; } .area-card:hover { transform: none; } }
 .idea-panel { border: 1px solid #d7e4e1; border-radius: 15px; background: #f6faf8; padding: 1.25rem; }
 .idea-panel h3 { font-size: 1.12rem; margin: 0; }
 .idea-panel p:not(.idea-kicker) { margin: .4rem 0 0; color: #53636c; }
