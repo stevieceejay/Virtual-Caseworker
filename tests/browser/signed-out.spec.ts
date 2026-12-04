@@ -2,6 +2,8 @@ import { expect, test } from '@playwright/test';
 
 test('welcome offers choices without saving a goal', async ({ page }) => {
   await page.goto('/');
+  await expect(page.getByRole('heading', { name: 'A place to begin' })).toBeVisible();
+  await page.getByRole('link', { name: /Get started/ }).click();
   await expect(page.getByRole('heading', { name: 'What do you want to accomplish?' })).toBeVisible();
   await page.getByRole('button', { name: /Work Build skills/ }).click();
   await expect(page.getByText('Work can start with one small step.')).toBeVisible();
@@ -38,6 +40,7 @@ test('cross-origin writes are rejected before authentication', async ({ request 
 test('small screens do not hide the goal choices offscreen', async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 812 });
   await page.goto('/');
+  await page.getByRole('link', { name: /Get started/ }).click();
   await expect(page.getByRole('button', { name: /Substance healing/ })).toBeVisible();
   const width = await page.evaluate(() => document.documentElement.scrollWidth);
   const viewport = page.viewportSize();

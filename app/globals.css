@@ -127,6 +127,20 @@ button.secondary { background: #e7f1f2; color: #124c51; border: 1px solid #a9cbd
 @media (max-width: 700px) { .goal-map, .coordination-fields { grid-template-columns: minmax(0, 1fr); } .goal-map-heading { flex-direction: column; gap: .3rem; } }
 @media (max-width: 700px) { .record-options { grid-template-columns: minmax(0, 1fr); } .record-actions button { width: 100%; } }
 .welcome { background: #fff; border: 1px solid #e2e6e1; border-radius: 28px; padding: clamp(1.25rem, 4vw, 3rem); box-shadow: 0 18px 48px #1e454112; }
+.entry-page { max-width: 76rem; }
+.entry-hero { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, .95fr); align-items: center; gap: clamp(1.25rem, 3vw, 3rem); min-height: 34rem; padding: clamp(1.5rem, 4vw, 3rem); border: 1px solid #e5ddd3; border-radius: 28px; background: #fff9f3; box-shadow: 0 18px 48px #1e454112; }
+.entry-copy { min-width: 0; }
+.entry-copy h2 { margin: .7rem 0 1rem; font-size: clamp(3rem, 6vw, 5.2rem); line-height: 1.03; letter-spacing: -.055em; }
+.entry-copy > p:not(.section-kicker) { max-width: 33rem; color: #293b46; font-size: clamp(1.1rem, 2vw, 1.3rem); line-height: 1.45; }
+.entry-actions { display: flex; flex-direction: column; align-items: flex-start; gap: .8rem; margin-top: 2rem; }
+.entry-cta { display: inline-flex; align-items: center; justify-content: center; gap: 1rem; min-width: min(100%, 18rem); padding: 1rem 1.4rem; border-radius: 14px; background: #13646b; color: white; font-size: 1.25rem; font-weight: 750; text-decoration: none; }
+.entry-cta:hover { background: #0e4f55; color: white; }
+.entry-actions p { margin: 0; color: #3b5260; font-size: .98rem; }
+.entry-sign-in { color: #145f67; font-weight: 700; text-underline-offset: .2rem; }
+.entry-cta:focus-visible, .entry-sign-in:focus-visible { outline: 3px solid #edab66; outline-offset: 3px; }
+.entry-illustration { align-self: stretch; min-height: 28rem; border-radius: 28px; background-color: #e6edd9; background-image: url('/welcome-reference.png'); background-repeat: no-repeat; background-size: 230% auto; background-position: right center; }
+@media (max-width: 800px) { .entry-hero { grid-template-columns: minmax(0, 1fr); } .entry-illustration { min-height: 16rem; } }
+@media (max-width: 550px) { .entry-hero { padding: 1.25rem; } .entry-copy h2 { font-size: clamp(2.6rem, 12vw, 3.5rem); } .entry-cta { width: 100%; } }
 .welcome-copy { max-width: 42rem; }
 .section-kicker, .idea-kicker { margin: 0 0 .7rem; color: #9b5d32; font-size: .77rem; font-weight: 800; text-transform: uppercase; letter-spacing: .12em; }
 .welcome h2, .goal-start h2 { font-size: clamp(2.15rem, 5.5vw, 3.8rem); line-height: 1.05; letter-spacing: -.055em; margin-bottom: .8rem; }

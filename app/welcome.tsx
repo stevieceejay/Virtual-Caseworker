@@ -1,9 +1,14 @@
 'use client';
 
 import { SignInButton, SignUpButton } from '@clerk/nextjs';
+import { useSearchParams } from 'next/navigation';
 import GoalChooser from './goal-chooser';
+import EntryWelcome from './entry-welcome';
 
 export default function Welcome() {
+  const searchParams = useSearchParams();
+  if (searchParams.get('start') !== '1') return <EntryWelcome />;
+
   return (
     <section className="welcome" aria-labelledby="welcome-title">
       <div className="welcome-copy">

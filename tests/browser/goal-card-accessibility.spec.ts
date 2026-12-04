@@ -17,6 +17,7 @@ function contrast(foreground: string, background: string): number {
 
 test('goal cards keep readable text on hover and show keyboard focus', async ({ page }, testInfo) => {
   await page.goto('/');
+  await page.getByRole('link', { name: /Get started/ }).click();
   const cards = page.locator('.area-card');
   await expect(cards).toHaveCount(4);
 
@@ -43,6 +44,7 @@ test('goal cards keep readable text on hover and show keyboard focus', async ({ 
 test('goal cards stay readable without horizontal overflow on a phone', async ({ page }, testInfo) => {
   await page.setViewportSize({ width: 375, height: 812 });
   await page.goto('/');
+  await page.getByRole('link', { name: /Get started/ }).click();
   const card = page.locator('.area-card').last();
   await card.hover();
   const colors = await card.evaluate((element) => ({
