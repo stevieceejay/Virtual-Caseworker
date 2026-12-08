@@ -23,6 +23,13 @@ jobs:
           cache: npm
       - name: Install locked dependencies
         run: npm ci
+      - name: Create temporary Clerk test keys
+        run: |
+          if ! npx --yes clerk@4.1.0 init --accountless --framework next --yes --no-skills > /dev/null 2>&1; then
+            echo "Temporary Clerk test setup failed"
+            exit 1
+          fi
+          test -s .env.local
       - name: Generate Prisma client
         run: npx prisma generate --config prisma.generate.config.ts
       - name: Check TypeScript
