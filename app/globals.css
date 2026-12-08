@@ -89,6 +89,12 @@ button.secondary { background: #e7f1f2; color: #124c51; border: 1px solid #a9cbd
 .source-box button { margin-top: .5rem; }
 .plan-steps label { margin-top: 1rem; }
 .plan-steps button { margin-top: .6rem; }
+.plan-guidance { margin: 1.5rem 0; padding: 1rem; border: 1px solid #bdd9c4; border-radius: 10px; background: #f6faf6; }
+.plan-guidance h4 { margin: 0; font-size: 1.05rem; }
+.plan-guidance p { max-width: 48rem; }
+.plan-guidance-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .5rem 1rem; }
+.plan-guidance-fields label { min-width: 0; }
+@media (max-width: 650px) { .plan-guidance-fields { grid-template-columns: 1fr; } }
 .approved { background: #f0f8f2; padding: 1rem; border-radius: 8px; border: 1px solid #bdd9c4; }
 .approved ol { padding-left: 1.4rem; line-height: 1.5; }
 .hint { color: #7a4b2b; }

@@ -6,6 +6,7 @@ import Intake from './intake';
 import SupervisionIntake, { type IntakeState as GuidedIntakeState } from './supervision-intake';
 import { formatParticipantRecord } from '../lib/participant-record';
 import GoalPathForm from './goal-path-form';
+import PlanGuidance from './plan-guidance';
 import Link from 'next/link';
 
 type Goal = { id: string; title: string; isPriority?: boolean; pathType?: string | null; pathAnswers?: Record<string, string> | null; requirementIds?: string[]; progressIds?: string[] };
@@ -365,7 +366,7 @@ export default function Journey({ showLegacyProfile = false }: { showLegacyProfi
           setDraftId(plan.id); setSteps(plan.content.steps || []);
           if (!await refreshAfterSave()) return 'Draft saved, but the list could not reload. Please refresh the page.';
         }, 'Draft saved. Review each step before approving.')}>Create draft</button></div>
-        {draftId && <div className="plan-steps"><h3>Draft steps</h3>{steps.map((step, index) => <label key={`${draftId}-${index}`}>Step {index + 1}<textarea value={step} onChange={(event) => setSteps((current) => current.map((value, number) => number === index ? event.target.value : value))} rows={3} /></label>)}<button disabled={busy} onClick={() => void run(async () => {
+        {draftId && <div className="plan-steps"><h3>Draft steps</h3>{steps.map((step, index) => <label key={`${draftId}-${index}`}>Step {index + 1}<textarea value={step} onChange={(event) => setSteps((current) => current.map((value, number) => number === index ? event.target.value : value))} rows={3} /></label>)}<PlanGuidance key={draftId} canAdd={!busy && steps.length < 10} onAdd={(step) => setSteps((current) => [...current, step])} /><button disabled={busy} onClick={() => void run(async () => {
           const id = pendingId('approval', JSON.stringify({ draftId, steps: steps.map((step) => step.trim()) }));
           await requestJson(`/api/plans/${draftId}/approve`, { method: 'POST', headers: { 'content-type': 'application/json', 'idempotency-key': id }, body: JSON.stringify({ steps }) });
           pendingRequests.current.delete('approval');
