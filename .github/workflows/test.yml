@@ -33,4 +33,8 @@ jobs:
         run: npm run test:unit
       - name: Vitest floor checks
         run: npm run test:vitest:run
+      - name: Install Edge for desktop and phone checks
+        run: npx playwright install --with-deps msedge
+      - name: Desktop and phone browser checks
+        run: npm run test:browser
 
