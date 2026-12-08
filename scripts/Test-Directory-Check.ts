@@ -3,7 +3,7 @@ import { del } from '@vercel/blob';
 import { config } from 'dotenv';
 
 config({ path: '.env.local', quiet: true });
-const branch = 'ep-wild-sound-bfqkqhom';
+const branch = 'ep-orange-heart-bfb8hoei';
 if (!process.env.DATABASE_URL || !process.env.DIRECT_URL || !process.env.BLOB_READ_WRITE_TOKEN ||
   !new URL(process.env.DATABASE_URL).hostname.startsWith(`${branch}-pooler.`) ||
   !new URL(process.env.DIRECT_URL).hostname.startsWith(`${branch}.`) ||
