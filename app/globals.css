@@ -372,3 +372,7 @@ button.link-button { display: inline; padding: 0; border: 0; background: none; c
 @media (max-width: 700px) { .profile-area-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 470px) { .profile-area-grid, .profile-at-a-glance { grid-template-columns: 1fr; } .profile-area-tile { min-height: 5.5rem; flex-direction: row; align-items: center; flex-wrap: wrap; } .profile-area-count { width: 100%; margin-left: 3rem; } .profile-goal-actions a, .profile-goal-chooser button { width: 100%; } }
 @media (max-width: 700px) { .review-desk { margin: 0; padding: 1rem; } .review-layout { grid-template-columns: 1fr; } .review-header { flex-direction: column; } }
+.plan-mode-choice { display: flex; flex-wrap: wrap; gap: .65rem; margin: 1rem 0; }
+.plan-mode-choice button { min-height: 44px; white-space: normal; }
+.plan-ai-suggestion { display: grid; gap: .7rem; justify-items: start; margin: 1rem 0; }
+.plan-ai-suggestion textarea { width: min(100%, 42rem); }
