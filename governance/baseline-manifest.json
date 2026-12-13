@@ -1,0 +1,51 @@
+{
+  "schema_version": 1,
+  "recorded_on": "2026-12-13",
+  "timezone": "America/Los_Angeles",
+  "state": "candidate_pending_independent_review_and_merge",
+  "repository": "stevieceejay/Virtual-Caseworker",
+  "canonical_paths_approved_in_chat": {
+    "title": "Prepare ADR-004 review candidate",
+    "id": "01a26e3e-2f4e-7611-a1fe-605c67673234"
+  },
+  "revision_approval": {
+    "date": "2026-12-12",
+    "chat_title": "Prepare ADR-004 review candidate",
+    "chat_id": "01a26e3e-2f4e-7611-a1fe-605c67673234",
+    "owner_response": "i approve the recorded revisions",
+    "type": "prospective_exact_bytes"
+  },
+  "documents": [
+    {
+      "id": "GOV-001",
+      "path": "governance/GOV-001.md",
+      "bytes": 2997,
+      "sha256": "04E53F45E55BCA7FF7530FFF61EC668E8AE0F071961DEC4E314FD049B26F0D05"
+    },
+    {
+      "id": "ADR-001",
+      "path": "governance/ADR-001.md",
+      "bytes": 5069,
+      "sha256": "F6770D347DE2939F5D373BCD25D59D6AAE1897E97C455CE5DFF4B1349D3D9123"
+    },
+    {
+      "id": "ADR-002",
+      "path": "governance/ADR-002.md",
+      "bytes": 12361,
+      "sha256": "421C8C7988E011E2F2ABC269A0C392645928F1EBC0E8D726B4266FAC9632784B"
+    },
+    {
+      "id": "ADR-003",
+      "path": "governance/ADR-003.md",
+      "bytes": 34752,
+      "sha256": "F6FD3F9A552FDBAE31CC6A4FFCC2E242F7CBC4D777076B5AF2F7429F3F6C1A27",
+      "scope_note": "ADR source text only; transfer instructions excluded"
+    }
+  ],
+  "assurance_limits": [
+    "Manifest and documents share this branch; this record alone is not an independent trust anchor.",
+    "Historical approval provenance is not established by prospective approval.",
+    "No operational activation or runtime enforcement is claimed.",
+    "Independent review and separate merge decision remain required."
+  ]
+}
